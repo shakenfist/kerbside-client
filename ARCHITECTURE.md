@@ -13,7 +13,7 @@ disk and no daemon.
 |-----------|------|----------------|
 | CLI | `kerbside_client/main.py` | The `kerbside-client` entry point: a click command group per noun (`source`, `console`, `session`), output formatting, and launching the viewer |
 | API client | `kerbside_client/apiclient.py` | `Client`, the HTTP layer: capability probe, authentication, request/response logging, status-code-to-exception mapping |
-| Unit tests | `kerbside_client/tests/` | A package with no tests in it yet |
+| Unit tests | `kerbside_client/tests/unit/` | stestr suite over both modules, run by `tox -epy3`; see [docs/testing.md](docs/testing.md) |
 
 Two files, 650 lines. Anything that is not output formatting or a
 click decorator belongs in `apiclient.py`, so that a caller embedding
@@ -127,7 +127,7 @@ run is the one the gate counts.
 
 | Workflow | Trigger | What it does |
 |----------|---------|--------------|
-| `ci.yml` | pull request, merge group, push to `develop`, dispatch | pre-commit hooks, flake8 over changed files, then the shared automatic reviewer; "Can enqueue" and "Can merge" for the merge queue |
+| `ci.yml` | pull request, merge group, push to `develop`, dispatch | pre-commit hooks, flake8 over changed files, the unit tests, then the shared automatic reviewer; "Can enqueue" and "Can merge" for the merge queue |
 | `release.yml` | `v*` tag, dispatch | CI gate, build, signed tag, PyPI and GitHub release (a dispatch only builds) |
 | `secret-scan.yml` | pull request, push to `develop` | gitleaks over all history reachable from `HEAD`, with a positive control |
 | `codeql-analysis.yml` | pull request, push, weekly | CodeQL, skipped for review-only and docs-only changes and for forks |
@@ -153,6 +153,12 @@ describes the runner, its cadence and the preset. What stays in this
 repository's `renovate.json` is specific to it: the Python version
 constraint. Do not add a per-repository Renovate workflow back: two
 Renovate instances over one repository race on branch creation.
+
+## Documentation
+
+`docs/` holds the deep dives. There is one so far:
+[docs/testing.md](docs/testing.md), on how the unit tests are
+structured, what they mock and why four of them are expected failures.
 
 ## Human review tracking
 
