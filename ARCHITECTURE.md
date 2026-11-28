@@ -133,7 +133,6 @@ run is the one the gate counts.
 | `codeql-analysis.yml` | pull request, push, weekly | CodeQL, skipped for review-only and docs-only changes and for forks |
 | `pr-re-review.yml` | issue comment | re-runs the automatic review on request |
 | `pr-retest.yml` | issue comment | dispatches the workflow named by `RETEST_WORKFLOW` |
-| `renovate.yml` | hourly | dependency bumps |
 | `export-repo-config.yml` | daily | writes GitHub settings into the tree as a pull request |
 | `prune-reviews.yml` | push, schedule | maintains the human review marks |
 
@@ -142,6 +141,18 @@ nothing else changes the machine. The two take a throwaway `vm` runner:
 gitleaks, which is only packaged from Debian 13 onward, and the
 release's `sign-tag`, which installs gitsign with `sudo` and writes
 global git config.
+
+Renovate does not run from a workflow in this repository. It runs
+centrally, from `shakenfist/development`'s fleet runner, over every
+repository in the organisation, and `renovate.json` extends that
+repository's `renovate-fleet` preset, which holds the shared policy: the
+schedule, the 3-day `minimumReleaseAge`, automerge off, the pre-commit
+manager and SHA pins for third-party actions. [The Renovate
+audit](https://github.com/shakenfist/development/blob/main/docs/audits/renovate.md)
+describes the runner, its cadence and the preset. What stays in this
+repository's `renovate.json` is specific to it: the Python version
+constraint. Do not add a per-repository Renovate workflow back: two
+Renovate instances over one repository race on branch creation.
 
 ## Human review tracking
 
