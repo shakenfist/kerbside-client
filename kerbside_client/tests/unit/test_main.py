@@ -462,24 +462,39 @@ class VvCommandTestCase(CommandTestCase):
         # clause is what guarantees this.
         self.assertFalse(self.subprocess_run.call_args is None)
 
-    def test_output_with_a_viewer_is_broken(self):
-        # https://github.com/shakenfist/kerbside-client/issues/17
-        #
-        # _vv_helper() writes to --output and then runs the viewer
-        # against temp_name, a name only bound in the other branch, so
-        # this raises NameError instead of launching anything. Remove
-        # the expectFailure when #17 is fixed.
+    def test_the_viewer_is_launched_against_the_output_file(self):
+        # https://github.com/shakenfist/kerbside-client/issues/17: this
+        # used to raise NameError, because the --output branch ran the
+        # viewer against the temporary file's name, which only the
+        # other branch bound.
+        path = self._output_path()
+        self.run_ok(
+            main.direct_console, ['ovirt-prod', 'c0ffee', '--output', path])
+
+        self.subprocess_run.assert_called_once_with(
+            'remote-viewer %s' % path, shell=True)
+
+    def test_the_output_file_is_kept_afterwards(self):
+        # Unlike the temporary file: a path the caller named is theirs,
+        # which is the whole point of asking for one.
+        path = self._output_path()
+        self.run_ok(
+            main.direct_console, ['ovirt-prod', 'c0ffee', '--output', path])
+
+        self.assertTrue(os.path.exists(path))
+        with open(path) as f:
+            self.assertEqual(VV, f.read())
+
+    def test_the_output_file_is_kept_when_the_viewer_fails(self):
+        # The helper's finally clause removes the temporary file on the
+        # way out; it must not reach a file the caller named.
+        self.subprocess_run.side_effect = OSError('no remote-viewer here')
         path = self._output_path()
 
-        def it_should_launch_the_viewer():
-            result = self.invoke(
-                main.direct_console,
-                ['ovirt-prod', 'c0ffee', '--output', path])
-            self.assertEqual(0, result.exit_code)
-
-        self.expectFailure(
-            'issues/17: _vv_helper references temp_name in the --output branch',
-            it_should_launch_the_viewer)
+        result = self.invoke(
+            main.direct_console, ['ovirt-prod', 'c0ffee', '--output', path])
+        self.assertIsInstance(result.exception, OSError)
+        self.assertTrue(os.path.exists(path))
 
 
 class SessionCommandTestCase(CommandTestCase):

@@ -83,7 +83,7 @@ not the exotic one.
 
 ## Known defects are expected failures
 
-Four tests are marked `self.expectFailure()`. Each one asserts what the
+Some tests are marked `self.expectFailure()`. Each one asserts what the
 command *should* do and is listed here with the defect that stops it.
 testtools reports an expected failure that starts passing as an
 unexpected success, which stestr fails the run on -- so fixing a defect
@@ -92,7 +92,6 @@ point.
 
 | Test | Defect |
 |------|--------|
-| `VvCommandTestCase.test_output_with_a_viewer_is_broken` | [#17](https://github.com/shakenfist/kerbside-client/issues/17): `_vv_helper()` uses `temp_name` in the `--output` branch, where it is never bound |
 | `VersionCommandTestCase.test_version_through_the_cli_group_is_broken` | [#18](https://github.com/shakenfist/kerbside-client/issues/18): the `cli` group builds a client before every subcommand, so `version` needs a server |
 | `SessionCommandTestCase.test_show_is_broken` | [#30](https://github.com/shakenfist/kerbside-client/issues/30): `session show` iterates the session dict instead of its `channels` list, raising `TypeError` in every format but `--json` |
 | `SessionCommandTestCase.test_list_with_no_channels_is_broken` | [#31](https://github.com/shakenfist/kerbside-client/issues/31): `session list` reads its loop variable after the loop, raising `UnboundLocalError` on a session with no channels |

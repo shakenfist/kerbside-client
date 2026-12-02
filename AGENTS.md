@@ -61,7 +61,7 @@ three things in it will bite before you have read it.
 * Invoke a command object directly with an `obj=` context rather than
   going through the `cli` group, which builds a real API client and
   probes the server before it dispatches.
-* Four tests are `expectFailure` over known defects, and testtools
+* Some tests are `expectFailure` over known defects, and testtools
   fails the run when one starts passing. Fixing a defect therefore
   means deleting its `expectFailure` in the same change.
 
@@ -130,11 +130,6 @@ None is fixed, and each has an issue and a test marked `expectFailure`
 that will start failing the moment it is -- see the table in
 `docs/testing.md`.
 
-* [#17](https://github.com/shakenfist/kerbside-client/issues/17):
-  `_vv_helper()` refers to `temp_name` in the branch where the caller
-  passed `--output`, where that name was never bound, so
-  `console direct -o file.vv` raises `NameError` instead of launching
-  the viewer.
 * [#18](https://github.com/shakenfist/kerbside-client/issues/18):
   `kerbside-client version` cannot run without a server. The `cli`
   group constructs the API client -- which probes the server for its

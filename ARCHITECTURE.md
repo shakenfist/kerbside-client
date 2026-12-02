@@ -158,7 +158,8 @@ Renovate instances over one repository race on branch creation.
 
 `docs/` holds the deep dives. There is one so far:
 [docs/testing.md](docs/testing.md), on how the unit tests are
-structured, what they mock and why four of them are expected failures.
+structured, what they mock and why some of them are expected
+failures.
 
 ## Human review tracking
 

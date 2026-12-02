@@ -261,31 +261,33 @@ def audit_console(ctx, source, uuid, limit):
 
 
 def _vv_helper(execute, output, vv):
-    # We don't use NamedTemporaryFile as a context manager as the .vv file
-    # will also attempt to clean up the file.
-    if not output:
-        (temp_handle, temp_name) = tempfile.mkstemp()
+    # Writing the file and launching the viewer are the same two steps
+    # whether the caller named a destination or not, so they happen
+    # once here. They used to be written out per branch, and the copy in
+    # the --output branch referred to the temporary file's name, which
+    # only the other branch ever bound.
+    #
+    # We don't use NamedTemporaryFile as a context manager as the .vv
+    # file will also attempt to clean up the file.
+    path = output
+    if not path:
+        (temp_handle, path) = tempfile.mkstemp()
         os.close(temp_handle)
-        try:
-            with open(temp_name, 'w') as f:
-                f.write(vv)
 
-            if execute != 'none':
-                p = subprocess.run('%s %s' % (execute, temp_name), shell=True)
-                LOG.debug(
-                    'Viewer process exited with %d return code' % p.returncode)
-        finally:
-            if os.path.exists(temp_name):
-                os.unlink(temp_name)
-
-    else:
-        with open(output, 'w') as f:
+    try:
+        with open(path, 'w') as f:
             f.write(vv)
 
         if execute != 'none':
-            p = subprocess.run('%s %s' % (execute, temp_name), shell=True)
+            p = subprocess.run('%s %s' % (execute, path), shell=True)
             LOG.debug(
-                    'Viewer process exited with %d return code' % p.returncode)
+                'Viewer process exited with %d return code' % p.returncode)
+    finally:
+        # The .vv file holds a single use console token, so the
+        # temporary one goes as soon as the viewer has read it. A path
+        # the caller asked for is theirs to keep -- and to clean up.
+        if not output and os.path.exists(path):
+            os.unlink(path)
 
 
 @console.command(name='direct', help='Connect directly to a console')
