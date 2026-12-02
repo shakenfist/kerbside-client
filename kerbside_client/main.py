@@ -5,6 +5,8 @@ import logging
 import os
 from prettytable import PrettyTable
 from shakenfist_utilities import logs
+import shlex
+import stat
 import subprocess
 import sys
 import tempfile
@@ -18,6 +20,9 @@ logging.getLogger(__name__).propagate = False
 CLIENT = None
 
 # What a session's channel derived columns say when it has no channels.
+# It is this in the --simple output as well as the pretty table, so a
+# script reading that format has to tolerate it in the created column
+# rather than assuming an epoch. See _session_columns().
 NO_CHANNELS = '-'
 
 
@@ -101,10 +106,16 @@ def _client(ctx):
     """
     global CLIENT
 
-    if not ctx.obj.get('CLIENT'):
-        CLIENT = apiclient.Client(base_url=ctx.obj.get('APIURL'), logger=LOG)
+    # Presence, not truthiness: a client that defined __bool__ or
+    # __len__ -- a future wrapper, or a stand-in in a test -- could be
+    # falsy while cached, and rebuilding it means a capability probe per
+    # call. APIURL is indexed rather than fetched with .get() because
+    # the group callback always sets it, so a missing key is a
+    # programming error worth raising rather than a silent None.
+    if ctx.obj.get('CLIENT') is None:
+        CLIENT = apiclient.Client(base_url=ctx.obj['APIURL'], logger=LOG)
         ctx.obj['CLIENT'] = CLIENT
-        LOG.debug('Client for %s constructed' % ctx.obj.get('APIURL'))
+        LOG.debug('Client for %s constructed' % ctx.obj['APIURL'])
 
     return ctx.obj['CLIENT']
 
@@ -302,17 +313,38 @@ def _vv_helper(execute, output, vv):
         os.close(temp_handle)
 
     try:
-        with open(path, 'w') as f:
+        # The file holds a single use console token, so it is 0600
+        # whichever branch named it. mkstemp() already creates the
+        # temporary one that way; a path the caller named is opened
+        # here, and may exist already at any mode, so the mode is set
+        # on the descriptor rather than left to O_CREAT -- which is
+        # ignored for a file that already exists, and would otherwise
+        # leave a token world readable at the process umask.
+        #
+        # Only a regular file, though. --output can name a device or a
+        # pipe -- "-o /dev/stdout --execute none" is a reasonable way to
+        # ask for the file's contents -- and those have no mode of ours
+        # to protect, while chmod on one is usually not permitted.
+        with os.fdopen(
+                os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
+                        0o600), 'w') as f:
+            if stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                os.fchmod(f.fileno(), 0o600)
             f.write(vv)
 
         if execute != 'none':
-            p = subprocess.run('%s %s' % (execute, path), shell=True)
+            # execute is a command line and may carry its own arguments,
+            # so it goes to the shell as written. path is a single
+            # argument that the caller supplied with --output, so it is
+            # quoted: unquoted, an ordinary space in it split it into two
+            # arguments and a ';' or '$(...)' in it ran.
+            p = subprocess.run(
+                '%s %s' % (execute, shlex.quote(path)), shell=True)
             LOG.debug(
                 'Viewer process exited with %d return code' % p.returncode)
     finally:
-        # The .vv file holds a single use console token, so the
-        # temporary one goes as soon as the viewer has read it. A path
-        # the caller asked for is theirs to keep -- and to clean up.
+        # The temporary file goes as soon as the viewer has read it. A
+        # path the caller asked for is theirs to keep -- and to clean up.
         if not output and os.path.exists(path):
             os.unlink(path)
 
@@ -374,8 +406,16 @@ def _session_columns(session, format_created):
 
     An empty channels list is a real, if brief, state -- a session torn
     down between the server building its response and this printing it
-    -- so such a session gets a row with these columns empty rather
-    than taking the whole listing down with it.
+    -- so such a session gets a row with these three columns reading
+    NO_CHANNELS ('-') rather than taking the whole listing down with
+    it. That sentinel appears in the --simple output too, so a script
+    reading the created column there cannot assume an epoch.
+
+    Channels that share the earliest timestamp are a tie min() breaks
+    by list order, which is the order the server sent. Any of them
+    describes the session's start equally well, so which one is
+    arbitrary but has to be consistent across the three columns, and
+    taking them from one channel is what makes it so.
 
     format_created is how the caller wants the timestamp rendered, and
     is the only thing the two human formats disagree about: the simple
@@ -429,14 +469,17 @@ def show_session(ctx, session):
         print(json.dumps(s, indent=4, sort_keys=True))
         return
 
-    # get_sessions() is keyed by session id, and each value is
-    # {source, name, uuid, channels}. The human formats below render a
-    # row per channel, so they want that list and not the dict that
-    # holds it.
+    # json renders a miss as null and exits 0, an established contract a
+    # script can read. The human formats have no row to print, so they
+    # say so and exit 1.
     if s is None:
         LOG.error('Session %s not found' % session)
         sys.exit(1)
 
+    # get_sessions() is keyed by session id, and each value is
+    # {source, name, uuid, channels}. Both human formats below render a
+    # row per channel, so they iterate that list and not the dict that
+    # holds it -- iterating the dict walked its four key strings.
     if ctx.obj['OUTPUT'] == 'simple':
         print('channel type,client ip,client port,created,node,pid')
         for chan in s['channels']:

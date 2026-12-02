@@ -12,7 +12,11 @@ tox -ecover                            # coverage report, HTML in cover/
 ```
 
 `tox -epy3` builds the package into its own environment first, so it
-also proves the package still builds and imports. `ci.yml` runs
+also proves the package still builds. It does not prove the built
+package is complete: stestr runs from the checkout with `top_dir=./`,
+so `import kerbside_client` finds the source tree ahead of the
+installed copy, and a module missing from
+`[tool.setuptools.packages.find]` would still import. `ci.yml` runs
 exactly this command.
 
 ## What is tested, and what is mocked
@@ -75,7 +79,10 @@ directly.
 `ApiClientStateTestCase` also attaches a `NullHandler` to
 `apiclient.LOG` and clears `propagate`, so that the tests which do turn
 on DEBUG logging do not emit through logging's handler of last resort,
-which writes to stderr outside stestr's per-test capture.
+which writes to stderr. Nothing attaches that output to the test that
+produced it: per-test stdout and stderr capture comes from an
+oslotest-style base class, which is also why the `OS_STDOUT_CAPTURE`
+and `OS_STDERR_CAPTURE` variables in `tox.ini` have no effect here.
 
 ## Testing the package version
 
@@ -116,7 +123,9 @@ known defect: `GroupCatchExceptions` catches five `APIException`
 subclasses by name, so a bare `APIException` -- a 502 or 503 from a
 proxy in front of the API -- still reaches the user as a traceback, and
 so does `UnconfiguredException` when a command that does need the
-server is run without one.
+server is run without one. That is tracked as
+[#45](https://github.com/shakenfist/kerbside-client/issues/45); when it
+is fixed, both tests flip to asserting the message and the exit code.
 
 ## Tests that fail when the code grows
 

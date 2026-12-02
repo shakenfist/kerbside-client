@@ -58,9 +58,10 @@ class ApiClientStateTestCase(testtools.TestCase):
 
         # The verbose tests turn this logger up to DEBUG, and with no
         # handler of its own every record would reach logging's handler
-        # of last resort on stderr -- outside stestr's per test capture
-        # on the subunit stream, so it lands in the middle of the run's
-        # output rather than attached to the test that produced it.
+        # of last resort on stderr. Nothing attaches that to the test
+        # that produced it -- per test stdout/stderr capture comes from
+        # an oslotest style base class, which this suite does not use --
+        # so it lands loose in the middle of the run's output.
         null = logging.NullHandler()
         saved_log.addHandler(null)
         saved_log.propagate = False

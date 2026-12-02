@@ -146,8 +146,12 @@ jobs:
 
       # The unit tests, through tox so that this is the same command a
       # developer runs locally. tox builds the package into its own
-      # environment, so this also proves the package still builds and
-      # imports -- nothing else in this workflow does.
+      # environment, so this also proves the package still builds --
+      # nothing else in this workflow does. Not that the built package
+      # is complete: stestr runs from the checkout with top_dir=./, so
+      # "import kerbside_client" resolves to the source tree ahead of
+      # the installed copy, and a module missing from the packages-find
+      # include would still import here.
       - name: Run the unit tests
         timeout-minutes: 10
         run: |

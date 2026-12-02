@@ -2,6 +2,9 @@ import datetime
 import json
 import logging
 import os
+import shlex
+import shutil
+import stat
 import tempfile
 from unittest import mock
 
@@ -393,10 +396,23 @@ class VvCommandTestCase(CommandTestCase):
         self.addCleanup(patcher.stop)
         self.subprocess_run.return_value = mock.Mock(returncode=0)
 
-    def _output_path(self):
-        path = os.path.join(tempfile.mkdtemp(), 'console.vv')
-        self.addCleanup(lambda: os.path.exists(path) and os.unlink(path))
-        return path
+    def _output_path(self, name='console.vv'):
+        # The directory goes too, not just the file in it: these tests
+        # run repeatedly on long lived CI runners, and a per test empty
+        # directory left in TMPDIR accumulates.
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory, True)
+        return os.path.join(directory, name)
+
+    def _launched_path(self):
+        """The path the viewer was launched against.
+
+        Parsed with shlex rather than str.split() because the helper
+        quotes the path, which is the point of
+        test_an_output_path_with_a_space_is_quoted.
+        """
+        command = self.subprocess_run.call_args[0][0]
+        return shlex.split(command)[-1]
 
     def test_direct_uses_the_direct_endpoint(self):
         self.run_ok(
@@ -440,7 +456,7 @@ class VvCommandTestCase(CommandTestCase):
         written = {}
 
         def record(command, shell=False):
-            path = command.split(' ', 1)[1]
+            path = shlex.split(command)[-1]
             with open(path) as f:
                 written['path'] = path
                 written['content'] = f.read()
@@ -455,12 +471,21 @@ class VvCommandTestCase(CommandTestCase):
         self.assertFalse(os.path.exists(written['path']))
 
     def test_the_temporary_file_is_removed_when_the_viewer_fails(self):
-        self.subprocess_run.side_effect = OSError('no remote-viewer here')
+        written = {}
+
+        def fail(command, shell=False):
+            written['path'] = shlex.split(command)[-1]
+            raise OSError('no remote-viewer here')
+
+        self.subprocess_run.side_effect = fail
         result = self.invoke(main.direct_console, ['ovirt-prod', 'c0ffee'])
         self.assertIsInstance(result.exception, OSError)
+
         # Nothing left in TMPDIR holding a token. The helper's finally
-        # clause is what guarantees this.
-        self.assertFalse(self.subprocess_run.call_args is None)
+        # clause is what guarantees this, so the path the viewer was
+        # handed is what has to be checked -- that it was handed one at
+        # all is the KeyError this would raise otherwise.
+        self.assertFalse(os.path.exists(written['path']))
 
     def test_the_viewer_is_launched_against_the_output_file(self):
         # https://github.com/shakenfist/kerbside-client/issues/17: this
@@ -473,6 +498,81 @@ class VvCommandTestCase(CommandTestCase):
 
         self.subprocess_run.assert_called_once_with(
             'remote-viewer %s' % path, shell=True)
+        self.assertEqual(path, self._launched_path())
+
+    def test_an_output_path_with_a_space_is_quoted(self):
+        # The command goes to a shell, so a path that needs quoting has
+        # to get it. Unquoted, this launched the viewer against two
+        # arguments; the same hole ran a ';' or '$(...)' in the path.
+        path = self._output_path('my console.vv')
+        self.run_ok(
+            main.direct_console, ['ovirt-prod', 'c0ffee', '--output', path])
+
+        command = self.subprocess_run.call_args[0][0]
+        self.assertEqual(['remote-viewer', path], shlex.split(command))
+        self.assertNotIn(' %s' % path, command)
+
+    def test_an_output_path_with_shell_metacharacters_is_quoted(self):
+        path = self._output_path('console;touch pwned.vv')
+        self.run_ok(
+            main.direct_console, ['ovirt-prod', 'c0ffee', '--output', path])
+
+        command = self.subprocess_run.call_args[0][0]
+        self.assertEqual(['remote-viewer', path], shlex.split(command))
+        # One command, not two: the ';' is inside the quoting.
+        self.assertEqual(path, self._launched_path())
+
+    def test_the_output_file_is_not_world_readable(self):
+        # It holds a single use console token, so it must not be
+        # created at the process umask. mkstemp() gives the temporary
+        # path 0600; a caller named path is opened by the helper.
+        path = self._output_path()
+        self.run_ok(
+            main.direct_console,
+            ['ovirt-prod', 'c0ffee', '--execute', 'none', '--output', path])
+
+        mode = stat.S_IMODE(os.stat(path).st_mode)
+        self.assertEqual(0o600, mode, 'mode is %o' % mode)
+
+    def test_an_existing_output_file_is_tightened(self):
+        # O_CREAT's mode argument is ignored for a file that already
+        # exists, so a pre-existing world readable destination would
+        # keep its mode and hold a token in it.
+        path = self._output_path()
+        with open(path, 'w') as f:
+            f.write('stale')
+        os.chmod(path, 0o644)
+
+        self.run_ok(
+            main.direct_console,
+            ['ovirt-prod', 'c0ffee', '--execute', 'none', '--output', path])
+
+        mode = stat.S_IMODE(os.stat(path).st_mode)
+        self.assertEqual(0o600, mode, 'mode is %o' % mode)
+        with open(path) as f:
+            self.assertEqual(VV, f.read())
+
+    def test_output_can_be_a_device(self):
+        # --output does not have to name a regular file: "-o /dev/stdout
+        # --execute none" is a reasonable way to ask for the contents.
+        # Tightening the mode has to skip those -- /dev/null is root
+        # owned, so chmod on it is EPERM even for its writer.
+        self.run_ok(
+            main.direct_console,
+            ['ovirt-prod', 'c0ffee', '--execute', 'none',
+             '--output', '/dev/null'])
+
+    def test_the_temporary_file_is_not_world_readable(self):
+        written = {}
+
+        def record(command, shell=False):
+            path = shlex.split(command)[-1]
+            written['mode'] = stat.S_IMODE(os.stat(path).st_mode)
+            return mock.Mock(returncode=0)
+
+        self.subprocess_run.side_effect = record
+        self.run_ok(main.direct_console, ['ovirt-prod', 'c0ffee'])
+        self.assertEqual(0o600, written['mode'], 'mode is %o' % written['mode'])
 
     def test_the_output_file_is_kept_afterwards(self):
         # Unlike the temporary file: a path the caller named is theirs,
@@ -557,6 +657,25 @@ class SessionCommandTestCase(CommandTestCase):
         # fill these two columns.
         self.assertNotIn('10.1.1.1', output)
         self.assertNotIn(WHEN_LOCAL, output)
+
+    def test_list_breaks_a_tie_by_list_order(self):
+        # Two channels created in the same second is the one case where
+        # "the earliest" does not name a single channel. min() keeps the
+        # first, which is the order the server sent, and the row is
+        # consistent either way -- all three columns come from the one
+        # channel. Pinned because a later change to the key or to the
+        # comparison could silently take the columns from different
+        # channels again, which is #31.
+        tied = dict(CHANNEL, channel_type='display', client_ip='10.2.2.2',
+                    session_id='sess1-display')
+        self.assertEqual(CHANNEL['created'], tied['created'])
+        self.client.get_sessions.return_value = {
+            'sess1': dict(SESSIONS['sess1'], channels=[CHANNEL, tied])}
+
+        output = self.run_ok(main.list_sessions)
+        self.assertIn('10.1.1.1', output)
+        self.assertNotIn('10.2.2.2', output)
+        self.assertNotIn('sess1-display', output)
 
     def test_list_with_no_channels(self):
         # Also #31: an empty channels list never bound the loop
@@ -675,7 +794,15 @@ class SessionCommandTestCase(CommandTestCase):
         self.client.session_terminate.assert_called_once_with('sess1')
 
 
-class VersionCommandTestCase(CommandTestCase):
+class VersionCommandTestCase(CommandTestCase, base.ApiClientStateTestCase):
+    """Both base classes, because this calls get_user_agent() directly.
+
+    That memoises the package version into apiclient.VERSION_CACHE, so
+    this class touches a global of apiclient's as well as main's and
+    has to put both back. It was order independent only because
+    UserAgentTestCase.setUp happens to reset the cache.
+    """
+
     def test_version_prints_the_user_agent(self):
         output = self.run_ok(main.version)
         self.assertEqual(apiclient.get_user_agent(), output.strip())

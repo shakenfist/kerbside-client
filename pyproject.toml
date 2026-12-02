@@ -66,6 +66,17 @@ include-package-data = false
 include = ["kerbside_client*"]
 exclude = ["kerbside_client.tests*"]
 
+# The test package is in kerbside_client, so --source kerbside_client in
+# tox's cover env measures the test files too. They are trivially near
+# 100%, which dominates the combined figure and would hide a real drop
+# in main.py or apiclient.py -- the per module numbers docs/testing.md
+# quotes are the point of the env.
+[tool.coverage.run]
+omit = ["kerbside_client/tests/*"]
+
+[tool.coverage.report]
+show_missing = true
+
 [tool.setuptools_scm]
 git_describe_command = "git describe --dirty --tags --match v* --first-parent"
 write_to = "kerbside_client/_version.py"

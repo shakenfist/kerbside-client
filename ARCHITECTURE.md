@@ -76,6 +76,12 @@ click context rather than passed down: `--pretty` (default, a
 `--json` (the server's JSON, re-indented). Every listing and show
 command implements all three, and a new one is expected to.
 
+`--simple` is for scripts but is not a typed format: a column the
+server could not fill reads `-`, not an empty field. `session list`
+does that for the three columns taken from a session's channels when
+it has none, so a consumer parsing `created` as an epoch has to
+tolerate it.
+
 ## Supported platforms
 
 The client must install and run on the system Python provided by each
