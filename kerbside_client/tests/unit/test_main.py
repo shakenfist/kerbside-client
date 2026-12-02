@@ -526,7 +526,10 @@ class SessionCommandTestCase(CommandTestCase):
     def test_list_reports_the_earliest_channel_creation(self):
         # A session has a channel per SPICE channel type, each created
         # at a slightly different moment; the listing shows when the
-        # session started, which is the earliest of them.
+        # session started, which is the earliest of them. Here the
+        # earliest is last in the list, where the test below puts it
+        # first: a fix that only worked for one of those orderings
+        # would pass one of these two and fail the other.
         early = dict(CHANNEL, created=WHEN - 60, channel_type='display')
         self.client.get_sessions.return_value = {
             'sess1': dict(SESSIONS['sess1'], channels=[CHANNEL, early])}
@@ -534,25 +537,69 @@ class SessionCommandTestCase(CommandTestCase):
         output = self.run_ok(main.list_sessions)
         self.assertIn(str(datetime.datetime.fromtimestamp(WHEN - 60)), output)
 
-    def test_list_with_no_channels_is_broken(self):
-        # https://github.com/shakenfist/kerbside-client/issues/31
-        #
-        # A session row whose channels list is empty crashes the whole
-        # listing with UnboundLocalError: the loop variable is read
-        # after the loop, and an empty list never binds it. The window
-        # is small but real -- a session that has just been torn down
-        # between the server building the list and the client printing
-        # it -- and one such session hides every other.
+    def test_list_reports_the_earliest_channel_throughout(self):
+        # https://github.com/shakenfist/kerbside-client/issues/31: the
+        # timestamp was minimised across the channels while the session
+        # id and client address came from whichever channel the loop
+        # had left bound -- the last one -- so a session whose channels
+        # came from different addresses reported a mix of two. All
+        # three columns describe one channel, the earliest.
+        early = dict(CHANNEL, created=WHEN - 60, channel_type='display',
+                     client_ip='10.2.2.2', session_id='sess1-display')
+        self.client.get_sessions.return_value = {
+            'sess1': dict(SESSIONS['sess1'], channels=[early, CHANNEL])}
+
+        output = self.run_ok(main.list_sessions)
+        self.assertIn(str(datetime.datetime.fromtimestamp(WHEN - 60)), output)
+        self.assertIn('10.2.2.2', output)
+        self.assertIn('sess1-display', output)
+        # ...and nothing from the later channel, which is what used to
+        # fill these two columns.
+        self.assertNotIn('10.1.1.1', output)
+        self.assertNotIn(WHEN_LOCAL, output)
+
+    def test_list_with_no_channels(self):
+        # Also #31: an empty channels list never bound the loop
+        # variable, so reading it after the loop raised
+        # UnboundLocalError -- and one such session took the whole
+        # listing down, not just its own row. The window is small but
+        # real: a session torn down between the server building the
+        # list and the client printing it.
         self.client.get_sessions.return_value = {
             'sess1': dict(SESSIONS['sess1'], channels=[])}
 
-        def it_should_list_the_session():
-            result = self.invoke(main.list_sessions)
-            self.assertEqual(0, result.exit_code)
+        output = self.run_ok(main.list_sessions)
+        # The session is still listed, with what is known about it.
+        self.assertIn('ovirt-prod', output)
+        self.assertIn('desktop-1', output)
+        self.assertIn('c0ffee', output)
 
-        self.expectFailure(
-            'issues/31: session list raises UnboundLocalError on a session '
-            'with no channels', it_should_list_the_session)
+    def test_list_with_no_channels_does_not_hide_the_others(self):
+        self.client.get_sessions.return_value = {
+            'sess1': dict(SESSIONS['sess1'], channels=[]),
+            'sess2': dict(SESSIONS['sess1'], name='desktop-2'),
+        }
+
+        output = self.run_ok(main.list_sessions)
+        self.assertIn('desktop-1', output)
+        self.assertIn('desktop-2', output)
+        self.assertIn('10.1.1.1', output)
+
+    def test_list_with_no_channels_simple(self):
+        # The simple branch had the identical shape and the identical
+        # bug, and it also seeded the minimum with time.time() where
+        # the pretty branch used datetime.now(), so the two formats
+        # disagreed about what an unconstrained timestamp even was.
+        # Neither seeds anything now.
+        self.client.get_sessions.return_value = {
+            'sess1': dict(SESSIONS['sess1'], channels=[])}
+
+        output = self.run_ok(main.list_sessions, output='simple')
+        lines = output.strip().split('\n')
+        self.assertEqual(
+            'ovirt-prod,desktop-1,c0ffee,%s,%s,%s'
+            % (main.NO_CHANNELS, main.NO_CHANNELS, main.NO_CHANNELS),
+            lines[1])
 
     def test_show_pretty(self):
         # https://github.com/shakenfist/kerbside-client/issues/30: this

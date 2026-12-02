@@ -93,7 +93,6 @@ point.
 | Test | Defect |
 |------|--------|
 | `VersionCommandTestCase.test_version_through_the_cli_group_is_broken` | [#18](https://github.com/shakenfist/kerbside-client/issues/18): the `cli` group builds a client before every subcommand, so `version` needs a server |
-| `SessionCommandTestCase.test_list_with_no_channels_is_broken` | [#31](https://github.com/shakenfist/kerbside-client/issues/31): `session list` reads its loop variable after the loop, raising `UnboundLocalError` on a session with no channels |
 
 Two further tests -- `EndpointTestCase.test_path_components_are_not_url_escaped`
 and `GroupCatchExceptionsTestCase.test_an_unmapped_api_error_is_not_caught`

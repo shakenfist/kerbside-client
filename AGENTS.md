@@ -135,10 +135,6 @@ that will start failing the moment it is -- see the table in
   group constructs the API client -- which probes the server for its
   capabilities -- before any subcommand, so printing the client's own
   version requires a reachable Kerbside API.
-* [#31](https://github.com/shakenfist/kerbside-client/issues/31):
-  `session list` raises `UnboundLocalError` on a session with no
-  channels: the loop variable is read after the loop, and an empty
-  list never binds it. One such session hides the whole listing.
 
 ## Documentation
 

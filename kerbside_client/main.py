@@ -8,7 +8,6 @@ from shakenfist_utilities import logs
 import subprocess
 import sys
 import tempfile
-import time
 
 from kerbside_client import apiclient
 
@@ -17,6 +16,9 @@ LOG = logs.setup_console(__name__)
 logging.basicConfig(level=logging.INFO)
 logging.getLogger(__name__).propagate = False
 CLIENT = None
+
+# What a session's channel derived columns say when it has no channels.
+NO_CHANNELS = '-'
 
 
 class GroupCatchExceptions(click.Group):
@@ -333,6 +335,36 @@ def session():
     pass
 
 
+def _session_columns(session, format_created):
+    """The columns of a session's row which come from one of its channels.
+
+    A session has a channel per SPICE channel type, each opened at a
+    slightly different moment. The row reports when the session began
+    -- the earliest of them -- along with the session id and client
+    address that same channel carries, so that the address shown is the
+    one the timestamp describes. Minimising the timestamp across the
+    channels while taking the other two columns from whatever the loop
+    had left bound reported a mix of two channels whenever they
+    disagreed, and raised UnboundLocalError on a session with none.
+
+    An empty channels list is a real, if brief, state -- a session torn
+    down between the server building its response and this printing it
+    -- so such a session gets a row with these columns empty rather
+    than taking the whole listing down with it.
+
+    format_created is how the caller wants the timestamp rendered, and
+    is the only thing the two human formats disagree about: the simple
+    format reports the raw epoch and the pretty one a local datetime.
+    """
+    channels = session['channels']
+    if not channels:
+        return (NO_CHANNELS, NO_CHANNELS, NO_CHANNELS)
+
+    chan = min(channels, key=lambda c: c['created'])
+    return (chan['session_id'], format_created(chan['created']),
+            chan['client_ip'])
+
+
 @session.command(name='list', help='List all active proxy sessions')
 @click.pass_context
 def list_sessions(ctx):
@@ -344,28 +376,21 @@ def list_sessions(ctx):
     if ctx.obj['OUTPUT'] == 'simple':
         print('source,name,console uuid,session id,created,client ip')
         for s in sessions:
-            created = time.time()
-            for chan in sessions[s]['channels']:
-                if chan['created'] < created:
-                    created = chan['created']
+            (session_id, created, client_ip) = _session_columns(
+                sessions[s], str)
             print('%s,%s,%s,%s,%s,%s'
                   % (sessions[s]['source'], sessions[s]['name'],
-                     sessions[s]['uuid'], chan['session_id'],
-                     created, chan['client_ip']))
+                     sessions[s]['uuid'], session_id, created, client_ip))
         return
 
     x = PrettyTable()
     x.field_names = ['source', 'name', 'console uuid', 'session id', 'created',
                      'client ip']
     for s in sessions:
-        created = datetime.datetime.now()
-        for chan in sessions[s]['channels']:
-            new_created = datetime.datetime.fromtimestamp(chan['created'])
-            if new_created < created:
-                created = new_created
+        (session_id, created, client_ip) = _session_columns(
+            sessions[s], datetime.datetime.fromtimestamp)
         x.add_row([sessions[s]['source'], sessions[s]['name'],
-                   sessions[s]['uuid'], chan['session_id'],
-                   created, chan['client_ip']])
+                   sessions[s]['uuid'], session_id, created, client_ip])
     print(x)
 
 
