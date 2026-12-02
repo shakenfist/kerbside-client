@@ -24,13 +24,27 @@ that introduces it rather than sitting in the backlog.
 ## Before you commit
 
 ```bash
-pre-commit run --all-files     # actionlint, shellcheck, skillsaw
+pre-commit run --all-files     # actionlint, shellcheck, skillsaw,
+                               # source size ratchet
 tox -eflake8                   # flake8 over the files HEAD touched
 ```
 
 Both run in CI. `tox -eflake8` diffs against `HEAD~1`, so it reports
 nothing until the change is committed -- run it after committing, and
 amend if it complains.
+
+The source size ratchet fails when a source file crosses 1,500 lines,
+or grows past the length recorded for it in
+`tools/source-size-baseline`. Nothing here is over the threshold yet,
+so that file holds only its header. Taking a file over the line means
+adding its entry by hand and saying in the pull request why it should
+grow rather than split -- that one-line diff is the whole mechanism.
+Shrinking needs nothing; `tools/source-size-ratchet.py --update`
+tightens the baseline when you want it tightened. Never edit
+`tools/source-size-ratchet.py` itself: it is a byte-for-byte copy of
+`templates/source-size-ratchet/` in shakenfist/development, changed
+there and re-synced, so that one review of the template is a review of
+every copy.
 
 ## There are no unit tests
 
