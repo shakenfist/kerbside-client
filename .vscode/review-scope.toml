@@ -28,4 +28,13 @@ exclude = [
     '.gitignore',           # tool configuration, no behaviour of its own
     'AUTHORS',              # a list of names, no behaviour
     'LICENSE',              # verbatim licence text
+    # tools/source-size-ratchet.py rewrites the whole baseline on
+    # every --update, so no review mark on it would survive, and the
+    # only hand edits it takes -- raising an entry, or adding a line
+    # for a file that has just crossed the threshold -- are one-line
+    # diffs reviewed in the pull request that makes them. Left in
+    # scope it would sit in the review queue permanently stale. It
+    # has no extension, so no include pattern above matches it and it
+    # would otherwise be reported as an orphan.
+    'tools/source-size-baseline',
 ]
