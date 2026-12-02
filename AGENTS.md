@@ -58,15 +58,26 @@ three things in it will bite before you have read it.
   modules keep state in globals -- `apiclient.LOG`,
   `apiclient.VERSION_CACHE`, `main.CLIENT` -- and those base classes
   put it back.
-* Invoke a command object directly with an `obj=` context rather than
-  going through the `cli` group, which builds a real API client and
-  probes the server before it dispatches.
-* Some tests are `expectFailure` over known defects, and testtools
-  fails the run when one starts passing. Fixing a defect therefore
-  means deleting its `expectFailure` in the same change.
+* Invoke a command object directly with an `obj=` context holding a
+  fake client. `main._client()` reads the client off that context, so
+  nothing reaches the network.
+* Mark a known defect with a test asserting what the command *should*
+  do plus `self.expectFailure()`, and testtools will fail the run when
+  it starts passing -- so the fix has to delete the marker in the same
+  change. There are none right now.
 
 Mock the boundary -- `requests.request` for the API client,
 `apiclient.Client` for the CLI -- and never the code under test.
+
+## The API client is built on first use, not up front
+
+`main._client(ctx)` constructs `apiclient.Client` the first time a
+command asks for it and caches it on the click context. The `cli`
+group callback deliberately does not build one: it runs before click
+dispatches, and constructing a client probes the server, so building
+it there made every command need a reachable Kerbside -- including
+`version`, which asks the client nothing. A new command reads the
+client with `_client(ctx)` and never `ctx.obj['CLIENT']`.
 
 ## Version handling
 
@@ -123,18 +134,6 @@ fails if they disagree. Both come from the supported platform table in
 * `.vscode/review-scope.toml` is the exception: it is hand-written
   policy deciding which files get reviewed, and a change to it needs
   the same review as a change to code.
-
-## Known defects
-
-None is fixed, and each has an issue and a test marked `expectFailure`
-that will start failing the moment it is -- see the table in
-`docs/testing.md`.
-
-* [#18](https://github.com/shakenfist/kerbside-client/issues/18):
-  `kerbside-client version` cannot run without a server. The `cli`
-  group constructs the API client -- which probes the server for its
-  capabilities -- before any subcommand, so printing the client's own
-  version requires a reachable Kerbside API.
 
 ## Documentation
 

@@ -191,11 +191,11 @@ class CommandTestCase(base.MainStateTestCase):
     """Base class for tests which invoke a single command.
 
     The commands are invoked directly rather than through the cli
-    group, because the group's callback builds a real API client and
-    probes the server before any subcommand runs. Each command reads
-    the client and the output format out of the click context, so
-    handing it an object is all that is needed -- and that is also what
-    keeps these tests off the network.
+    group, because the group callback adds only the global options and
+    obj= supplies those. Each command reads the output format off the
+    click context and its client via main._client(), which returns the
+    one already cached there -- so a fake client in obj= is all that is
+    needed, and is what keeps these tests off the network.
     """
 
     def setUp(self):
@@ -686,31 +686,31 @@ class VersionCommandTestCase(CommandTestCase):
         self.run_ok(main.version)
         self.assertEqual([], self.client.method_calls)
 
-    def test_version_through_the_cli_group_is_broken(self):
-        # https://github.com/shakenfist/kerbside-client/issues/18
-        #
-        # ...but reaching it does. The group callback constructs the API
-        # client before dispatching to any subcommand, so asking the
-        # client its own version fails without a configured server.
-        # Remove the expectFailure when #18 is fixed.
-        def it_should_print_a_version():
-            result = CliRunner().invoke(
-                main.cli, ['version'], env={'KERBSIDE_API_URL': None})
-            self.assertEqual(0, result.exit_code)
+    def test_version_through_the_cli_group_needs_no_server(self):
+        # https://github.com/shakenfist/kerbside-client/issues/18: and
+        # neither does reaching it. The group callback used to build a
+        # client -- which probes the server -- before click dispatched
+        # to any subcommand, so asking the client its own version
+        # needed a reachable Kerbside. Nothing is patched out here: a
+        # real Client would raise UnconfiguredException with no api
+        # url, so this passing means none was built.
+        result = CliRunner().invoke(
+            main.cli, ['version'], env={'KERBSIDE_API_URL': None})
 
-        self.expectFailure(
-            'issues/18: the cli group builds a client before every subcommand',
-            it_should_print_a_version)
+        if result.exception:
+            raise result.exception
+        self.assertEqual(0, result.exit_code)
+        self.assertIn('Kerbside/', result.output)
 
 
 class CliGroupTestCase(base.MainStateTestCase):
-    """The group callback, which every real invocation goes through.
+    """The group callback, and the lazy client it configures.
 
     apiclient.Client is patched out because constructing a real one
-    probes the server for its capabilities before click has dispatched
-    to any subcommand. "version" is the subcommand used here precisely
-    because it makes no request of its own, so what is being tested is
-    the callback and nothing else.
+    probes the server for its capabilities. The subcommand used here is
+    a stand-in which does nothing but ask for the client, so that what
+    is under test is the callback's plumbing and _client() reading it,
+    and nothing a real command does with the result.
     """
 
     def setUp(self):
@@ -719,16 +719,36 @@ class CliGroupTestCase(base.MainStateTestCase):
         self.client_class = patcher.start()
         self.addCleanup(patcher.stop)
 
-    def invoke(self, args, env=None):
+        self.clients = []
+
+        @click.command(name='needs-client')
+        @click.pass_context
+        def needs_client(ctx):
+            self.clients.append(main._client(ctx))
+
+        self.needs_client = needs_client
+
+    def invoke(self, args, env=None, command='needs-client'):
+        """Run the group, registering the stand-in as a subcommand.
+
+        Registered on the group rather than invoked directly, so that
+        the callback runs and click's own dispatch decides when the
+        subcommand body -- and therefore _client() -- is reached.
+        """
         env = dict(env or {})
         env.setdefault('KERBSIDE_API_URL', None)
-        result = CliRunner().invoke(main.cli, args, env=env)
+
+        with mock.patch.dict(main.cli.commands,
+                             {command: self.needs_client}):
+            result = CliRunner().invoke(main.cli, args, env=env)
+
         if result.exception and not isinstance(result.exception, SystemExit):
             raise result.exception
         return result
 
     def test_apiurl_option(self):
-        self.invoke(['--apiurl', 'http://kerbside.example.com/api', 'version'])
+        self.invoke(['--apiurl', 'http://kerbside.example.com/api',
+                     'needs-client'])
         self.assertEqual(
             'http://kerbside.example.com/api',
             self.client_class.call_args[1]['base_url'])
@@ -737,13 +757,14 @@ class CliGroupTestCase(base.MainStateTestCase):
         # KERBSIDE_API_URL is how this is configured in practice; there
         # is no config file.
         self.invoke(
-            ['version'], env={'KERBSIDE_API_URL': 'http://from-env/api'})
+            ['needs-client'],
+            env={'KERBSIDE_API_URL': 'http://from-env/api'})
         self.assertEqual(
             'http://from-env/api', self.client_class.call_args[1]['base_url'])
 
     def test_the_option_beats_the_environment(self):
         self.invoke(
-            ['--apiurl', 'http://from-flag/api', 'version'],
+            ['--apiurl', 'http://from-flag/api', 'needs-client'],
             env={'KERBSIDE_API_URL': 'http://from-env/api'})
         self.assertEqual(
             'http://from-flag/api', self.client_class.call_args[1]['base_url'])
@@ -751,21 +772,52 @@ class CliGroupTestCase(base.MainStateTestCase):
     def test_the_client_is_given_the_console_logger(self):
         # So that the client's debug logging is formatted like the rest
         # of the CLI's rather than going to logging's own default.
-        self.invoke(['--apiurl', 'http://x/api', 'version'])
+        self.invoke(['--apiurl', 'http://x/api', 'needs-client'])
         self.assertIs(main.LOG, self.client_class.call_args[1]['logger'])
 
     def test_the_client_is_published_as_a_module_global(self):
-        self.invoke(['--apiurl', 'http://x/api', 'version'])
+        self.invoke(['--apiurl', 'http://x/api', 'needs-client'])
         self.assertIs(self.client_class.return_value, main.CLIENT)
 
     def test_verbose_turns_on_debug_logging(self):
-        self.invoke(['--verbose', '--apiurl', 'http://x/api', 'version'])
+        self.invoke(['--verbose', '--apiurl', 'http://x/api',
+                     'needs-client'])
         self.assertEqual(logging.DEBUG, main.LOG.logger.level)
 
     def test_not_verbose_is_info(self):
         main.LOG.setLevel(logging.DEBUG)
-        self.invoke(['--apiurl', 'http://x/api', 'version'])
+        self.invoke(['--apiurl', 'http://x/api', 'needs-client'])
         self.assertEqual(logging.INFO, main.LOG.logger.level)
+
+    def test_a_command_which_asks_for_the_client_gets_one(self):
+        self.invoke(['--apiurl', 'http://x/api', 'needs-client'])
+        self.assertEqual([self.client_class.return_value], self.clients)
+
+    def test_no_client_is_built_for_a_command_that_wants_none(self):
+        # The point of #18: "version" is purely local, so running it
+        # must not probe a server. Nothing patches the command out
+        # here -- it is the real one.
+        result = self.invoke(['--apiurl', 'http://x/api', 'version'],
+                             command='unused')
+        self.assertEqual(0, result.exit_code)
+        self.assertFalse(self.client_class.called)
+
+    def test_the_client_is_built_once_and_reused(self):
+        # Two asks within one invocation, because the cache lives on
+        # the context: a command that needed the client twice would
+        # otherwise probe the server twice.
+        @click.command(name='twice')
+        @click.pass_context
+        def twice(ctx):
+            self.clients.append(main._client(ctx))
+            self.clients.append(main._client(ctx))
+
+        self.needs_client = twice
+        self.invoke(['--apiurl', 'http://x/api', 'needs-client'])
+
+        self.assertEqual(1, self.client_class.call_count)
+        self.assertEqual(2, len(self.clients))
+        self.assertIs(self.clients[0], self.clients[1])
 
     def test_output_formats_are_mutually_exclusive(self):
         for args, expected in [([], 'pretty'),

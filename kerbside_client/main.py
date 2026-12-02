@@ -78,10 +78,35 @@ def cli(ctx, output, verbose, apiurl):
     else:
         LOG.setLevel(logging.INFO)
 
+    # Deliberately not constructed here. See _client().
+    ctx.obj['APIURL'] = apiurl
+
+
+def _client(ctx):
+    """The API client, constructed when a command first asks for one.
+
+    The group callback cannot build it. Click runs that callback before
+    dispatching to any subcommand, and constructing a Client probes the
+    server for its capabilities -- so building one there made every
+    command need a reachable Kerbside, including "version", which asks
+    the client nothing and could not be run without a server at all.
+
+    Commands therefore ask for the client at the point they need it.
+    Purely local work does not pay for a round trip, and a command that
+    does need the server fails on the request it was going to make
+    anyway rather than before click has worked out what was asked for.
+
+    The client is cached on the context and published as the module
+    global for embedders, which is what the callback used to do.
+    """
     global CLIENT
-    CLIENT = apiclient.Client(base_url=apiurl, logger=LOG)
-    ctx.obj['CLIENT'] = CLIENT
-    LOG.debug('Client for %s constructed' % apiurl)
+
+    if not ctx.obj.get('CLIENT'):
+        CLIENT = apiclient.Client(base_url=ctx.obj.get('APIURL'), logger=LOG)
+        ctx.obj['CLIENT'] = CLIENT
+        LOG.debug('Client for %s constructed' % ctx.obj.get('APIURL'))
+
+    return ctx.obj['CLIENT']
 
 
 @click.group(help='Source commands')
@@ -93,7 +118,7 @@ def source():
     name='list', help='Output information about the configured console sources')
 @click.pass_context
 def list_sources(ctx):
-    sources = ctx.obj['CLIENT'].get_sources()
+    sources = _client(ctx).get_sources()
     if ctx.obj['OUTPUT'] == 'json':
         print(json.dumps(sources, indent=4, sort_keys=True))
         return
@@ -120,7 +145,7 @@ def list_sources(ctx):
 @click.argument('name', type=click.STRING)
 @click.pass_context
 def show_source(ctx, name):
-    source = ctx.obj['CLIENT'].get_source(name)
+    source = _client(ctx).get_source(name)
 
     if ctx.obj['OUTPUT'] == 'json':
         print(json.dumps(source, indent=4, sort_keys=True))
@@ -165,7 +190,7 @@ def console():
 @console.command(name='list', help='List the discovered consoles')
 @click.pass_context
 def list_consoles(ctx):
-    consoles = ctx.obj['CLIENT'].get_consoles()
+    consoles = _client(ctx).get_consoles()
     if ctx.obj['OUTPUT'] == 'json':
         print(json.dumps(consoles, indent=4, sort_keys=True))
         return
@@ -194,7 +219,7 @@ def list_consoles(ctx):
 @click.argument('uuid', type=click.STRING)
 @click.pass_context
 def show_console(ctx, source, uuid):
-    c = ctx.obj['CLIENT'].get_console(source, uuid)
+    c = _client(ctx).get_console(source, uuid)
 
     if ctx.obj['OUTPUT'] == 'json':
         print(json.dumps(c, indent=4, sort_keys=True))
@@ -234,7 +259,7 @@ def show_console(ctx, source, uuid):
     '-l', '--limit', default=200, help='The number of audit events to return')
 @click.pass_context
 def audit_console(ctx, source, uuid, limit):
-    c = ctx.obj['CLIENT'].get_console_audit(source, uuid, limit)
+    c = _client(ctx).get_console_audit(source, uuid, limit)
 
     if ctx.obj['OUTPUT'] == 'json':
         print(json.dumps(c, indent=4, sort_keys=True))
@@ -303,7 +328,7 @@ def _vv_helper(execute, output, vv):
     help='Where to write the .vv file, leave empty to use a temporary file.')
 @click.pass_context
 def direct_console(ctx, source, uuid, execute, output):
-    vv = ctx.obj['CLIENT'].get_console_direct_vv(source, uuid)
+    vv = _client(ctx).get_console_direct_vv(source, uuid)
     _vv_helper(execute, output, vv)
 
 
@@ -318,7 +343,7 @@ def direct_console(ctx, source, uuid, execute, output):
     help='Where to write the .vv file, leave empty to use a temporary file.')
 @click.pass_context
 def proxy_console(ctx, source, uuid, execute, output):
-    vv = ctx.obj['CLIENT'].get_console_proxy_vv(source, uuid)
+    vv = _client(ctx).get_console_proxy_vv(source, uuid)
     _vv_helper(execute, output, vv)
 
 
@@ -327,7 +352,7 @@ def proxy_console(ctx, source, uuid, execute, output):
 @click.argument('uuid', type=click.STRING)
 @click.pass_context
 def terminate_console(ctx, source, uuid):
-    ctx.obj['CLIENT'].console_terminate(source, uuid)
+    _client(ctx).console_terminate(source, uuid)
 
 
 @click.group(help='Session commands')
@@ -368,7 +393,7 @@ def _session_columns(session, format_created):
 @session.command(name='list', help='List all active proxy sessions')
 @click.pass_context
 def list_sessions(ctx):
-    sessions = ctx.obj['CLIENT'].get_sessions()
+    sessions = _client(ctx).get_sessions()
     if ctx.obj['OUTPUT'] == 'json':
         print(json.dumps(sessions, indent=4, sort_keys=True))
         return
@@ -398,7 +423,7 @@ def list_sessions(ctx):
 @click.argument('session', type=click.STRING)
 @click.pass_context
 def show_session(ctx, session):
-    sessions = ctx.obj['CLIENT'].get_sessions()
+    sessions = _client(ctx).get_sessions()
     s = sessions.get(session)
     if ctx.obj['OUTPUT'] == 'json':
         print(json.dumps(s, indent=4, sort_keys=True))
@@ -434,7 +459,7 @@ def show_session(ctx, session):
 @click.argument('session', type=click.STRING)
 @click.pass_context
 def terminate_session(ctx, session):
-    ctx.obj['CLIENT'].session_terminate(session)
+    _client(ctx).session_terminate(session)
 
 
 @cli.command(name='version', help='Output the version of the client')

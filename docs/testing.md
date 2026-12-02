@@ -37,19 +37,27 @@ one can pass against a response object that could never exist.
 
 ### Invoking commands without a server
 
-The `cli` group's callback constructs an API client -- which probes the
-server -- before click dispatches to any subcommand, so invoking a
-command through the group needs a server. `CommandTestCase.invoke()`
-therefore invokes the individual command objects directly, handing
-them the context object the group would have built:
+`main._client()` builds the API client when a command first asks for
+one, and caches it on the click context. A test therefore puts a fake
+there and the command never constructs anything, which is what keeps
+these tests off the network. `CommandTestCase.invoke()` hands each
+command the context object the group would have built:
 
 ```python
 CliRunner().invoke(main.list_sources, [],
                    obj={'OUTPUT': 'pretty', 'CLIENT': fake_client})
 ```
 
-`CliGroupTestCase` is the exception: it tests the callback itself, and
-patches `apiclient.Client` out to do so.
+Commands are invoked individually rather than through the `cli` group
+because that is all the group would add: the group callback reads the
+global options and stores them, and `obj=` supplies the result
+directly.
+
+`CliGroupTestCase` is the exception. It tests the callback and
+`_client()` together, with `apiclient.Client` patched out and a
+stand-in subcommand registered on the group whose whole body is a call
+to `_client()` -- so that what is asserted is when a client is built,
+how many are built, and what it was given.
 
 ## Module level state
 
@@ -81,24 +89,34 @@ removed as well as the `sys.modules` entry set to `None`. A tree that
 has been `pip install`ed has been built, so this is the normal case,
 not the exotic one.
 
-## Known defects are expected failures
+## Expected failures, and the lack of them
 
-Some tests are marked `self.expectFailure()`. Each one asserts what the
-command *should* do and is listed here with the defect that stops it.
-testtools reports an expected failure that starts passing as an
-unexpected success, which stestr fails the run on -- so fixing a defect
-makes the suite fail until its `expectFailure` is removed, which is the
-point.
+No test is marked `self.expectFailure()` today. The suite was written
+with four, one per known defect -- [#17][17], [#18][18], [#30][30] and
+[#31][31] -- and all four have since been fixed, each change deleting
+its own marker. That is the mechanism working rather than a convention
+lapsing: testtools reports an expected failure that starts passing as
+an unexpected success, which stestr fails the run on, so a fix cannot
+land while still claiming the thing it fixed is broken.
 
-| Test | Defect |
-|------|--------|
-| `VersionCommandTestCase.test_version_through_the_cli_group_is_broken` | [#18](https://github.com/shakenfist/kerbside-client/issues/18): the `cli` group builds a client before every subcommand, so `version` needs a server |
+[17]: https://github.com/shakenfist/kerbside-client/issues/17
+[18]: https://github.com/shakenfist/kerbside-client/issues/18
+[30]: https://github.com/shakenfist/kerbside-client/issues/30
+[31]: https://github.com/shakenfist/kerbside-client/issues/31
 
-Two further tests -- `EndpointTestCase.test_path_components_are_not_url_escaped`
+Mark a newly found defect the same way: a test asserting what the
+command should do, an `expectFailure` naming its issue, and a row here.
+
+Two tests -- `EndpointTestCase.test_path_components_are_not_url_escaped`
 and `GroupCatchExceptionsTestCase.test_an_unmapped_api_error_is_not_caught`
 -- assert current behaviour that is defensible but surprising, and say
-so in a comment. They are not expected failures, because nothing here
-is yet decided to be wrong.
+so in a comment. They are not expected failures, because nothing there
+is yet decided to be wrong. The second is the nearest thing left to a
+known defect: `GroupCatchExceptions` catches five `APIException`
+subclasses by name, so a bare `APIException` -- a 502 or 503 from a
+proxy in front of the API -- still reaches the user as a traceback, and
+so does `UnconfiguredException` when a command that does need the
+server is run without one.
 
 ## Tests that fail when the code grows
 
@@ -118,9 +136,9 @@ missing the point.
 
 ## Coverage
 
-The suite covers 100% of `apiclient.py` and 96% of `main.py`. The
-uncovered lines in `main.py` are the two click group bodies, which are
-`pass`, and the branches made unreachable by the defects in the table
-above. Coverage is not a target here -- see
+The suite covers 100% of `apiclient.py` and 99% of `main.py`. The
+three uncovered lines in `main.py` are the bodies of the `source`,
+`console` and `session` click groups, each of which is `pass`.
+Coverage is not a target here -- see
 [the fleet's test coverage standard](https://github.com/shakenfist/development/blob/main/docs/audits/test-coverage.md)
 -- but a drop in it is worth explaining.

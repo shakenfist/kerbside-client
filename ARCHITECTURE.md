@@ -21,9 +21,11 @@ the client in their own program gets it without importing the CLI.
 
 ## How a command reaches the server
 
-1. The `cli` group constructs `apiclient.Client` with the URL from
-   `--apiurl` or `KERBSIDE_API_URL`, before any subcommand runs, and
-   puts it in the click context.
+1. The `cli` group records the URL from `--apiurl` or
+   `KERBSIDE_API_URL` on the click context. It does not build a client
+   there: `main._client(ctx)` does that the first time a command asks
+   for one, and caches it on the same context, so a command that needs
+   nothing from the server -- `version` -- reaches no server.
 2. `Client.__init__` immediately `GET`s the base URL and records
    `capabilities` from the JSON it returns. `check_capability()` reads
    that list, so a command can refuse before making a request the
@@ -158,8 +160,8 @@ Renovate instances over one repository race on branch creation.
 
 `docs/` holds the deep dives. There is one so far:
 [docs/testing.md](docs/testing.md), on how the unit tests are
-structured, what they mock and why some of them are expected
-failures.
+structured, what they mock, and how a known defect is marked so
+that fixing it cannot silently leave the marker behind.
 
 ## Human review tracking
 
