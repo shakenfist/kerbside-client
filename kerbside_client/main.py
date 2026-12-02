@@ -379,9 +379,17 @@ def show_session(ctx, session):
         print(json.dumps(s, indent=4, sort_keys=True))
         return
 
+    # get_sessions() is keyed by session id, and each value is
+    # {source, name, uuid, channels}. The human formats below render a
+    # row per channel, so they want that list and not the dict that
+    # holds it.
+    if s is None:
+        LOG.error('Session %s not found' % session)
+        sys.exit(1)
+
     if ctx.obj['OUTPUT'] == 'simple':
         print('channel type,client ip,client port,created,node,pid')
-        for chan in s:
+        for chan in s['channels']:
             print('%s,%s,%s,%s,%s,%s'
                   % (chan['channel_type'], chan['client_ip'], chan['client_port'],
                      chan['created'], chan['node'], chan['pid']))
@@ -390,7 +398,7 @@ def show_session(ctx, session):
     x = PrettyTable()
     x.field_names = ['channel type', 'client ip', 'client port', 'created',
                      'node', 'pid']
-    for chan in s:
+    for chan in s['channels']:
         created = datetime.datetime.fromtimestamp(chan['created'])
         x.add_row([chan['channel_type'], chan['client_ip'], chan['client_port'],
                    created, chan['node'], chan['pid']])

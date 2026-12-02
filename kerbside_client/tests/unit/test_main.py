@@ -554,32 +554,74 @@ class SessionCommandTestCase(CommandTestCase):
             'issues/31: session list raises UnboundLocalError on a session '
             'with no channels', it_should_list_the_session)
 
-    def test_show_is_broken(self):
-        # https://github.com/shakenfist/kerbside-client/issues/30
-        #
-        # "kerbside-client session show <id>" does not work at all, in
-        # any output format other than json. get_sessions() returns a
-        # dict keyed by session id whose values are {source, name, uuid,
-        # channels}; show_session iterates that value directly instead
-        # of its 'channels' list, so it walks the four key strings and
-        # raises TypeError on the first subscript.
-        def it_should_show_the_session():
-            result = self.invoke(main.show_session, ['sess1'])
-            self.assertEqual(0, result.exit_code)
+    def test_show_pretty(self):
+        # https://github.com/shakenfist/kerbside-client/issues/30: this
+        # used to raise TypeError in every format but json, because
+        # show_session iterated the session dict -- whose keys are the
+        # four strings source, name, uuid and channels -- rather than
+        # its channels list.
+        output = self.run_ok(main.show_session, ['sess1'])
+        self.assertIn('main', output)
+        self.assertIn('10.1.1.1', output)
+        self.assertIn('54321', output)
+        self.assertIn('node1', output)
+        self.assertIn(WHEN_LOCAL, output)
 
-        self.expectFailure(
-            'issues/30: session show iterates the session dict rather than '
-            'its channels', it_should_show_the_session)
+    def test_show_simple(self):
+        output = self.run_ok(main.show_session, ['sess1'], output='simple')
+        lines = output.strip().split('\n')
+        self.assertEqual(
+            'channel type,client ip,client port,created,node,pid', lines[0])
+        # Raw epoch, as everywhere else in the simple format.
+        self.assertEqual('main,10.1.1.1,54321,%s,node1,42' % WHEN, lines[1])
+
+    def test_show_renders_a_row_per_channel(self):
+        self.client.get_sessions.return_value = {
+            'sess1': dict(
+                SESSIONS['sess1'],
+                channels=[CHANNEL,
+                          dict(CHANNEL, channel_type='display',
+                               client_port=54322)])}
+
+        output = self.run_ok(main.show_session, ['sess1'], output='simple')
+        lines = output.strip().split('\n')
+        self.assertEqual(3, len(lines))
+        self.assertIn('main,', lines[1])
+        self.assertIn('display,', lines[2])
+
+    def test_show_a_session_with_no_channels(self):
+        self.client.get_sessions.return_value = {
+            'sess1': dict(SESSIONS['sess1'], channels=[])}
+
+        # The headings and an empty table, not a crash: an empty
+        # channels list is a real state the server can report.
+        output = self.run_ok(main.show_session, ['sess1'], output='simple')
+        self.assertEqual(
+            'channel type,client ip,client port,created,node,pid',
+            output.strip())
 
     def test_show_json_works(self):
-        # The json format returns before reaching the broken loop, so
-        # this is the one way to read a session today.
         output = self.run_ok(main.show_session, ['sess1'], output='json')
         self.assertEqual(SESSIONS['sess1'], json.loads(output))
 
     def test_show_an_unknown_session_in_json(self):
+        # json renders the miss as null and leaves the caller to notice.
+        # That is the established contract, so it is left alone; the
+        # human formats below have nothing to render and say so.
         output = self.run_ok(main.show_session, ['nope'], output='json')
         self.assertIsNone(json.loads(output))
+
+    def test_show_an_unknown_session(self):
+        # Also #30: with no entry to read, both human formats reached
+        # for channels on None and raised the same TypeError.
+        for output_format in ['pretty', 'simple']:
+            result = self.invoke(
+                main.show_session, ['nope'], output=output_format)
+            self.assertEqual(
+                1, result.exit_code,
+                'wrong exit code for the %s format' % output_format)
+            # A deliberate exit, not an exception escaping the command.
+            self.assertIsInstance(result.exception, SystemExit)
 
     def test_terminate(self):
         self.run_ok(main.terminate_session, ['sess1'])

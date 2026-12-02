@@ -135,12 +135,6 @@ that will start failing the moment it is -- see the table in
   group constructs the API client -- which probes the server for its
   capabilities -- before any subcommand, so printing the client's own
   version requires a reachable Kerbside API.
-* [#30](https://github.com/shakenfist/kerbside-client/issues/30):
-  `session show` does not work in any output format but `--json`.
-  `get_sessions()` returns a dict keyed by session id, and
-  `show_session()` iterates that value rather than its `channels`
-  list, so it walks the key strings and raises `TypeError` on the
-  first subscript.
 * [#31](https://github.com/shakenfist/kerbside-client/issues/31):
   `session list` raises `UnboundLocalError` on a session with no
   channels: the loop variable is read after the loop, and an empty
