@@ -5,10 +5,11 @@ import logging
 import os
 from prettytable import PrettyTable
 from shakenfist_utilities import logs
+import shlex
+import stat
 import subprocess
 import sys
 import tempfile
-import time
 
 from kerbside_client import apiclient
 
@@ -17,6 +18,12 @@ LOG = logs.setup_console(__name__)
 logging.basicConfig(level=logging.INFO)
 logging.getLogger(__name__).propagate = False
 CLIENT = None
+
+# What a session's channel derived columns say when it has no channels.
+# It is this in the --simple output as well as the pretty table, so a
+# script reading that format has to tolerate it in the created column
+# rather than assuming an epoch. See _session_columns().
+NO_CHANNELS = '-'
 
 
 class GroupCatchExceptions(click.Group):
@@ -76,10 +83,41 @@ def cli(ctx, output, verbose, apiurl):
     else:
         LOG.setLevel(logging.INFO)
 
+    # Deliberately not constructed here. See _client().
+    ctx.obj['APIURL'] = apiurl
+
+
+def _client(ctx):
+    """The API client, constructed when a command first asks for one.
+
+    The group callback cannot build it. Click runs that callback before
+    dispatching to any subcommand, and constructing a Client probes the
+    server for its capabilities -- so building one there made every
+    command need a reachable Kerbside, including "version", which asks
+    the client nothing and could not be run without a server at all.
+
+    Commands therefore ask for the client at the point they need it.
+    Purely local work does not pay for a round trip, and a command that
+    does need the server fails on the request it was going to make
+    anyway rather than before click has worked out what was asked for.
+
+    The client is cached on the context and published as the module
+    global for embedders, which is what the callback used to do.
+    """
     global CLIENT
-    CLIENT = apiclient.Client(base_url=apiurl, logger=LOG)
-    ctx.obj['CLIENT'] = CLIENT
-    LOG.debug('Client for %s constructed' % apiurl)
+
+    # Presence, not truthiness: a client that defined __bool__ or
+    # __len__ -- a future wrapper, or a stand-in in a test -- could be
+    # falsy while cached, and rebuilding it means a capability probe per
+    # call. APIURL is indexed rather than fetched with .get() because
+    # the group callback always sets it, so a missing key is a
+    # programming error worth raising rather than a silent None.
+    if ctx.obj.get('CLIENT') is None:
+        CLIENT = apiclient.Client(base_url=ctx.obj['APIURL'], logger=LOG)
+        ctx.obj['CLIENT'] = CLIENT
+        LOG.debug('Client for %s constructed' % ctx.obj['APIURL'])
+
+    return ctx.obj['CLIENT']
 
 
 @click.group(help='Source commands')
@@ -91,7 +129,7 @@ def source():
     name='list', help='Output information about the configured console sources')
 @click.pass_context
 def list_sources(ctx):
-    sources = ctx.obj['CLIENT'].get_sources()
+    sources = _client(ctx).get_sources()
     if ctx.obj['OUTPUT'] == 'json':
         print(json.dumps(sources, indent=4, sort_keys=True))
         return
@@ -118,7 +156,7 @@ def list_sources(ctx):
 @click.argument('name', type=click.STRING)
 @click.pass_context
 def show_source(ctx, name):
-    source = ctx.obj['CLIENT'].get_source(name)
+    source = _client(ctx).get_source(name)
 
     if ctx.obj['OUTPUT'] == 'json':
         print(json.dumps(source, indent=4, sort_keys=True))
@@ -163,7 +201,7 @@ def console():
 @console.command(name='list', help='List the discovered consoles')
 @click.pass_context
 def list_consoles(ctx):
-    consoles = ctx.obj['CLIENT'].get_consoles()
+    consoles = _client(ctx).get_consoles()
     if ctx.obj['OUTPUT'] == 'json':
         print(json.dumps(consoles, indent=4, sort_keys=True))
         return
@@ -192,7 +230,7 @@ def list_consoles(ctx):
 @click.argument('uuid', type=click.STRING)
 @click.pass_context
 def show_console(ctx, source, uuid):
-    c = ctx.obj['CLIENT'].get_console(source, uuid)
+    c = _client(ctx).get_console(source, uuid)
 
     if ctx.obj['OUTPUT'] == 'json':
         print(json.dumps(c, indent=4, sort_keys=True))
@@ -232,7 +270,7 @@ def show_console(ctx, source, uuid):
     '-l', '--limit', default=200, help='The number of audit events to return')
 @click.pass_context
 def audit_console(ctx, source, uuid, limit):
-    c = ctx.obj['CLIENT'].get_console_audit(source, uuid, limit)
+    c = _client(ctx).get_console_audit(source, uuid, limit)
 
     if ctx.obj['OUTPUT'] == 'json':
         print(json.dumps(c, indent=4, sort_keys=True))
@@ -261,31 +299,54 @@ def audit_console(ctx, source, uuid, limit):
 
 
 def _vv_helper(execute, output, vv):
-    # We don't use NamedTemporaryFile as a context manager as the .vv file
-    # will also attempt to clean up the file.
-    if not output:
-        (temp_handle, temp_name) = tempfile.mkstemp()
+    # Writing the file and launching the viewer are the same two steps
+    # whether the caller named a destination or not, so they happen
+    # once here. They used to be written out per branch, and the copy in
+    # the --output branch referred to the temporary file's name, which
+    # only the other branch ever bound.
+    #
+    # We don't use NamedTemporaryFile as a context manager as the .vv
+    # file will also attempt to clean up the file.
+    path = output
+    if not path:
+        (temp_handle, path) = tempfile.mkstemp()
         os.close(temp_handle)
-        try:
-            with open(temp_name, 'w') as f:
-                f.write(vv)
 
-            if execute != 'none':
-                p = subprocess.run('%s %s' % (execute, temp_name), shell=True)
-                LOG.debug(
-                    'Viewer process exited with %d return code' % p.returncode)
-        finally:
-            if os.path.exists(temp_name):
-                os.unlink(temp_name)
-
-    else:
-        with open(output, 'w') as f:
+    try:
+        # The file holds a single use console token, so it is 0600
+        # whichever branch named it. mkstemp() already creates the
+        # temporary one that way; a path the caller named is opened
+        # here, and may exist already at any mode, so the mode is set
+        # on the descriptor rather than left to O_CREAT -- which is
+        # ignored for a file that already exists, and would otherwise
+        # leave a token world readable at the process umask.
+        #
+        # Only a regular file, though. --output can name a device or a
+        # pipe -- "-o /dev/stdout --execute none" is a reasonable way to
+        # ask for the file's contents -- and those have no mode of ours
+        # to protect, while chmod on one is usually not permitted.
+        with os.fdopen(
+                os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
+                        0o600), 'w') as f:
+            if stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                os.fchmod(f.fileno(), 0o600)
             f.write(vv)
 
         if execute != 'none':
-            p = subprocess.run('%s %s' % (execute, temp_name), shell=True)
+            # execute is a command line and may carry its own arguments,
+            # so it goes to the shell as written. path is a single
+            # argument that the caller supplied with --output, so it is
+            # quoted: unquoted, an ordinary space in it split it into two
+            # arguments and a ';' or '$(...)' in it ran.
+            p = subprocess.run(
+                '%s %s' % (execute, shlex.quote(path)), shell=True)
             LOG.debug(
-                    'Viewer process exited with %d return code' % p.returncode)
+                'Viewer process exited with %d return code' % p.returncode)
+    finally:
+        # The temporary file goes as soon as the viewer has read it. A
+        # path the caller asked for is theirs to keep -- and to clean up.
+        if not output and os.path.exists(path):
+            os.unlink(path)
 
 
 @console.command(name='direct', help='Connect directly to a console')
@@ -299,7 +360,7 @@ def _vv_helper(execute, output, vv):
     help='Where to write the .vv file, leave empty to use a temporary file.')
 @click.pass_context
 def direct_console(ctx, source, uuid, execute, output):
-    vv = ctx.obj['CLIENT'].get_console_direct_vv(source, uuid)
+    vv = _client(ctx).get_console_direct_vv(source, uuid)
     _vv_helper(execute, output, vv)
 
 
@@ -314,7 +375,7 @@ def direct_console(ctx, source, uuid, execute, output):
     help='Where to write the .vv file, leave empty to use a temporary file.')
 @click.pass_context
 def proxy_console(ctx, source, uuid, execute, output):
-    vv = ctx.obj['CLIENT'].get_console_proxy_vv(source, uuid)
+    vv = _client(ctx).get_console_proxy_vv(source, uuid)
     _vv_helper(execute, output, vv)
 
 
@@ -323,7 +384,7 @@ def proxy_console(ctx, source, uuid, execute, output):
 @click.argument('uuid', type=click.STRING)
 @click.pass_context
 def terminate_console(ctx, source, uuid):
-    ctx.obj['CLIENT'].console_terminate(source, uuid)
+    _client(ctx).console_terminate(source, uuid)
 
 
 @click.group(help='Session commands')
@@ -331,10 +392,48 @@ def session():
     pass
 
 
+def _session_columns(session, format_created):
+    """The columns of a session's row which come from one of its channels.
+
+    A session has a channel per SPICE channel type, each opened at a
+    slightly different moment. The row reports when the session began
+    -- the earliest of them -- along with the session id and client
+    address that same channel carries, so that the address shown is the
+    one the timestamp describes. Minimising the timestamp across the
+    channels while taking the other two columns from whatever the loop
+    had left bound reported a mix of two channels whenever they
+    disagreed, and raised UnboundLocalError on a session with none.
+
+    An empty channels list is a real, if brief, state -- a session torn
+    down between the server building its response and this printing it
+    -- so such a session gets a row with these three columns reading
+    NO_CHANNELS ('-') rather than taking the whole listing down with
+    it. That sentinel appears in the --simple output too, so a script
+    reading the created column there cannot assume an epoch.
+
+    Channels that share the earliest timestamp are a tie min() breaks
+    by list order, which is the order the server sent. Any of them
+    describes the session's start equally well, so which one is
+    arbitrary but has to be consistent across the three columns, and
+    taking them from one channel is what makes it so.
+
+    format_created is how the caller wants the timestamp rendered, and
+    is the only thing the two human formats disagree about: the simple
+    format reports the raw epoch and the pretty one a local datetime.
+    """
+    channels = session['channels']
+    if not channels:
+        return (NO_CHANNELS, NO_CHANNELS, NO_CHANNELS)
+
+    chan = min(channels, key=lambda c: c['created'])
+    return (chan['session_id'], format_created(chan['created']),
+            chan['client_ip'])
+
+
 @session.command(name='list', help='List all active proxy sessions')
 @click.pass_context
 def list_sessions(ctx):
-    sessions = ctx.obj['CLIENT'].get_sessions()
+    sessions = _client(ctx).get_sessions()
     if ctx.obj['OUTPUT'] == 'json':
         print(json.dumps(sessions, indent=4, sort_keys=True))
         return
@@ -342,28 +441,21 @@ def list_sessions(ctx):
     if ctx.obj['OUTPUT'] == 'simple':
         print('source,name,console uuid,session id,created,client ip')
         for s in sessions:
-            created = time.time()
-            for chan in sessions[s]['channels']:
-                if chan['created'] < created:
-                    created = chan['created']
+            (session_id, created, client_ip) = _session_columns(
+                sessions[s], str)
             print('%s,%s,%s,%s,%s,%s'
                   % (sessions[s]['source'], sessions[s]['name'],
-                     sessions[s]['uuid'], chan['session_id'],
-                     created, chan['client_ip']))
+                     sessions[s]['uuid'], session_id, created, client_ip))
         return
 
     x = PrettyTable()
     x.field_names = ['source', 'name', 'console uuid', 'session id', 'created',
                      'client ip']
     for s in sessions:
-        created = datetime.datetime.now()
-        for chan in sessions[s]['channels']:
-            new_created = datetime.datetime.fromtimestamp(chan['created'])
-            if new_created < created:
-                created = new_created
+        (session_id, created, client_ip) = _session_columns(
+            sessions[s], datetime.datetime.fromtimestamp)
         x.add_row([sessions[s]['source'], sessions[s]['name'],
-                   sessions[s]['uuid'], chan['session_id'],
-                   created, chan['client_ip']])
+                   sessions[s]['uuid'], session_id, created, client_ip])
     print(x)
 
 
@@ -371,15 +463,26 @@ def list_sessions(ctx):
 @click.argument('session', type=click.STRING)
 @click.pass_context
 def show_session(ctx, session):
-    sessions = ctx.obj['CLIENT'].get_sessions()
+    sessions = _client(ctx).get_sessions()
     s = sessions.get(session)
     if ctx.obj['OUTPUT'] == 'json':
         print(json.dumps(s, indent=4, sort_keys=True))
         return
 
+    # json renders a miss as null and exits 0, an established contract a
+    # script can read. The human formats have no row to print, so they
+    # say so and exit 1.
+    if s is None:
+        LOG.error('Session %s not found' % session)
+        sys.exit(1)
+
+    # get_sessions() is keyed by session id, and each value is
+    # {source, name, uuid, channels}. Both human formats below render a
+    # row per channel, so they iterate that list and not the dict that
+    # holds it -- iterating the dict walked its four key strings.
     if ctx.obj['OUTPUT'] == 'simple':
         print('channel type,client ip,client port,created,node,pid')
-        for chan in s:
+        for chan in s['channels']:
             print('%s,%s,%s,%s,%s,%s'
                   % (chan['channel_type'], chan['client_ip'], chan['client_port'],
                      chan['created'], chan['node'], chan['pid']))
@@ -388,7 +491,7 @@ def show_session(ctx, session):
     x = PrettyTable()
     x.field_names = ['channel type', 'client ip', 'client port', 'created',
                      'node', 'pid']
-    for chan in s:
+    for chan in s['channels']:
         created = datetime.datetime.fromtimestamp(chan['created'])
         x.add_row([chan['channel_type'], chan['client_ip'], chan['client_port'],
                    created, chan['node'], chan['pid']])
@@ -399,7 +502,7 @@ def show_session(ctx, session):
 @click.argument('session', type=click.STRING)
 @click.pass_context
 def terminate_session(ctx, session):
-    ctx.obj['CLIENT'].session_terminate(session)
+    _client(ctx).session_terminate(session)
 
 
 @cli.command(name='version', help='Output the version of the client')

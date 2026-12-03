@@ -27,11 +27,12 @@ that introduces it rather than sitting in the backlog.
 pre-commit run --all-files     # actionlint, shellcheck, skillsaw,
                                # source size ratchet
 tox -eflake8                   # flake8 over the files HEAD touched
+tox -epy3                      # the unit tests
 ```
 
-Both run in CI. `tox -eflake8` diffs against `HEAD~1`, so it reports
-nothing until the change is committed -- run it after committing, and
-amend if it complains.
+All three run in CI. `tox -eflake8` diffs against `HEAD~1`, so it
+reports nothing until the change is committed -- run it after
+committing, and amend if it complains.
 
 The source size ratchet fails when a source file crosses 1,500 lines,
 or grows past the length recorded for it in
@@ -46,17 +47,37 @@ tightens the baseline when you want it tightened. Never edit
 there and re-synced, so that one review of the template is a review of
 every copy.
 
-## There are no unit tests
+## Unit tests
 
-`kerbside_client/tests/` is an empty package: no test modules, and no
-`.stestr.conf` for stestr to read. `tox` with no environment, or
-`tox -epy3`, therefore does not work, and `ci.yml` deliberately runs no
-test step. Adding the first test means adding `.stestr.conf`, a test
-step to `ci.yml`, and the lint job stays in the automatic reviewer's
-`needs:` list alongside it.
+They live in `kerbside_client/tests/unit/`, run under stestr via
+`tox -epy3`, and cover both modules. `docs/testing.md` is the guide;
+three things in it will bite before you have read it.
 
-Treat this as the largest gap in the repository rather than as a
-convention to preserve.
+* Inherit from `base.ApiClientStateTestCase` or
+  `base.MainStateTestCase`, not from `testtools.TestCase`. Both
+  modules keep state in globals -- `apiclient.LOG`,
+  `apiclient.VERSION_CACHE`, `main.CLIENT` -- and those base classes
+  put it back.
+* Invoke a command object directly with an `obj=` context holding a
+  fake client. `main._client()` reads the client off that context, so
+  nothing reaches the network.
+* Mark a known defect with a test asserting what the command *should*
+  do plus `self.expectFailure()`, and testtools will fail the run when
+  it starts passing -- so the fix has to delete the marker in the same
+  change. There are none right now.
+
+Mock the boundary -- `requests.request` for the API client,
+`apiclient.Client` for the CLI -- and never the code under test.
+
+## The API client is built on first use, not up front
+
+`main._client(ctx)` constructs `apiclient.Client` the first time a
+command asks for it and caches it on the click context. The `cli`
+group callback deliberately does not build one: it runs before click
+dispatches, and constructing a client probes the server, so building
+it there made every command need a reachable Kerbside -- including
+`version`, which asks the client nothing. A new command reads the
+client with `_client(ctx)` and never `ctx.obj['CLIENT']`.
 
 ## Version handling
 
@@ -114,25 +135,10 @@ fails if they disagree. Both come from the supported platform table in
   policy deciding which files get reviewed, and a change to it needs
   the same review as a change to code.
 
-## Known defects
-
-Neither is fixed, and both have an issue:
-
-* [#17](https://github.com/shakenfist/kerbside-client/issues/17):
-  `_vv_helper()` refers to `temp_name` in the branch where the caller
-  passed `--output`, where that name was never bound, so
-  `console direct -o file.vv` raises `NameError` instead of launching
-  the viewer.
-* [#18](https://github.com/shakenfist/kerbside-client/issues/18):
-  `kerbside-client version` cannot run without a server. The `cli`
-  group constructs the API client -- which probes the server for its
-  capabilities -- before any subcommand, so printing the client's own
-  version requires a reachable Kerbside API.
-
 ## Documentation
 
-There is no `docs/` directory. `README.md` is a pitch and points at the
-Kerbside repository for everything about the server. When this grows
-documentation beyond the two files in the root, it goes in `docs/`,
-with a summary and a link left behind here -- not another section in
-this file, which is loaded into every session.
+`docs/` holds the deep dives -- [docs/testing.md](docs/testing.md) so
+far. `README.md` is a pitch and points at the Kerbside repository for
+everything about the server. New documentation goes in `docs/`, with a
+summary and a link left behind here, not another section in this file,
+which is loaded into every session.

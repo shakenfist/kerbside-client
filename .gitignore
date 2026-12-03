@@ -15,3 +15,14 @@ kerbside_client/_version.py
 build/
 dist/
 *.egg-info/
+
+# tox's environments. These now hold the test environment as well as
+# the flake8 one, and tox rebuilds them from tox.ini when it changes.
+.tox/
+
+# stestr's test repository and the coverage data and report that
+# "tox -ecover" leaves behind.
+.stestr/
+.coverage
+.coverage.*
+cover/

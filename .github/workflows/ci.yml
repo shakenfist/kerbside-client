@@ -6,10 +6,11 @@
 # one.
 #
 # The whole gate is one job, because there is one gate's worth of work:
-# the pre-commit hooks and flake8 over what changed. There are no unit
-# tests here to run -- kerbside_client/tests/ holds only its __init__
-# files -- so nothing invokes stestr. When tests arrive, they belong in
-# this job and in the automated reviewer's needs list below.
+# the pre-commit hooks, flake8 over what changed, and the unit tests.
+# The suite runs in well under a second and needs nothing installed
+# beyond the package's own test extra, so splitting it into a second
+# job would spend more wall clock on a second checkout and a second
+# venv than the tests themselves take.
 #
 # Both steps run on a static runner: nothing here installs an OS package
 # or otherwise changes the machine, so nothing needs a throwaway VM.
@@ -58,8 +59,8 @@ permissions:
   contents: read
 
 jobs:
-  lint:
-    name: Lint
+  check:
+    name: Lint and unit tests
     runs-on: [self-hosted, static]
     timeout-minutes: 15
     # The key differs by event, because github.ref is the right key on
@@ -86,7 +87,7 @@ jobs:
     #   push to it does supersede the older run.
     concurrency:
       group: >-
-        ${{ github.workflow }}-lint-${{
+        ${{ github.workflow }}-check-${{
         github.event_name == 'push' && github.sha
         || github.event_name == 'merge_group' && github.run_attempt == '1'
         && format('merge_group-{0}', github.event.merge_group.base_ref)
@@ -143,6 +144,19 @@ jobs:
         run: |
           tox -eflake8
 
+      # The unit tests, through tox so that this is the same command a
+      # developer runs locally. tox builds the package into its own
+      # environment, so this also proves the package still builds --
+      # nothing else in this workflow does. Not that the built package
+      # is complete: stestr runs from the checkout with top_dir=./, so
+      # "import kerbside_client" resolves to the source tree ahead of
+      # the installed copy, and a module missing from the packages-find
+      # include would still import here.
+      - name: Run the unit tests
+        timeout-minutes: 10
+        run: |
+          tox -epy3
+
       - name: Clean up
         if: always()
         run: |
@@ -168,7 +182,7 @@ jobs:
   # failing on a null pull request.
   automated_reviewer:
     name: "Automated reviewer"
-    needs: [lint]
+    needs: [check]
     permissions:
       contents: read
       pull-requests: write
@@ -179,14 +193,14 @@ jobs:
   # https://boinkor.net/2023/11/neat-github-actions-patterns-for-github-merge-queues/
   # "Can enqueue" reports on pull requests and "Can merge" on merge
   # queue entries; each is skipped, which GitHub treats as success, on
-  # the other event. Both require every need to succeed, because lint is
-  # never skipped on either event. The automated reviewer is advisory
+  # the other event. Both require every need to succeed, because the check
+  # job is never skipped on either event. The automated reviewer is advisory
   # and deliberately not in needs: it must not be able to block a merge
   # on an API hiccup.
   can-enqueue:
     name: "Can enqueue"
     needs:
-      - lint
+      - check
     # always(), not !cancelled(): if the run is cancelled as a
     # whole, this must still run and fail on the cancelled needs.
     # A skipped check satisfies a required one, so a skip here
@@ -209,7 +223,7 @@ jobs:
   can-merge:
     name: "Can merge"
     needs:
-      - lint
+      - check
     # always(), not !cancelled(): if the run is cancelled as a
     # whole, this must still run and fail on the cancelled needs.
     # A skipped check satisfies a required one, so a skip here
