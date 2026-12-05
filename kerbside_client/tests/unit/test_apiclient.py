@@ -5,6 +5,8 @@ import sys
 import types
 from unittest import mock
 
+import requests
+
 import kerbside_client
 from kerbside_client import apiclient
 from kerbside_client.tests.unit import base
@@ -29,14 +31,65 @@ class ClientConstructionTestCase(base.ApiClientStateTestCase):
                 body={'capabilities': ['consoles', 'sessions']})
             c = apiclient.Client(base_url=BASE_URL)
 
-        # The capability probe follows redirects and asks for JSON, and
-        # it is the only request construction makes.
-        r.assert_called_once_with(
-            'GET', BASE_URL, allow_redirects=True,
-            headers={'Accept': 'application/json'})
+        # The probe goes through _actual_request_url, so it carries that
+        # method's headers rather than an Accept of its own: the point
+        # of routing it there is the status code mapping, and the
+        # headers come with it. Authorization is None because nothing
+        # has authenticated yet, and requests omits a None valued
+        # header, so the request on the wire is unauthenticated.
+        self.assertEqual(1, r.call_count)
+        self.assertEqual(('GET', BASE_URL), r.call_args[0])
+        self.assertTrue(r.call_args[1]['allow_redirects'])
+        headers = r.call_args[1]['headers']
+        self.assertIsNone(headers['Authorization'])
+        self.assertEqual('application/json', headers['Accept'])
+        self.assertIn('Kerbside/', headers['User-Agent'])
+
         self.assertEqual(['consoles', 'sessions'], c.capabilities)
         self.assertEqual({'capabilities': ['consoles', 'sessions']}, c.root_json)
         self.assertIsNone(c.cached_auth)
+
+    def test_a_proxy_error_on_the_probe_raises_an_api_exception(self):
+        # The case issue #45 argues from, and the reason the probe was
+        # moved onto the request path. A 502 or 503 is a proxy in front
+        # of a Kerbside which is not answering, and its body is an HTML
+        # error page: before, that page reached json.loads() and raised
+        # from there, because the probe never looked at the status code.
+        with mock.patch('kerbside_client.apiclient.requests.request') as r:
+            r.return_value = base.FakeResponse(
+                status_code=503, text='<html><title>503 Service Unavailable</title>')
+            e = self.assertRaises(
+                apiclient.APIException, apiclient.Client, base_url=BASE_URL)
+
+        self.assertEqual(503, e.status_code)
+        self.assertEqual(BASE_URL, e.url)
+        # The bare class, because 503 is not in the mapping. Not an
+        # InvalidException: the body was never the problem.
+        self.assertEqual(apiclient.APIException, type(e))
+
+    def test_a_non_json_probe_body_raises_invalid(self):
+        # A 200 which is not JSON: a captive portal or a login page
+        # answering every path on the host.
+        with mock.patch('kerbside_client.apiclient.requests.request') as r:
+            r.return_value = base.FakeResponse(
+                status_code=200, text='<html><body>Please log in</body></html>')
+            e = self.assertRaises(
+                apiclient.InvalidException, apiclient.Client, base_url=BASE_URL)
+
+        self.assertIn(BASE_URL, str(e))
+        self.assertIn('Please log in', str(e))
+
+    def test_an_unreachable_server_raises_unreachable(self):
+        with mock.patch('kerbside_client.apiclient.requests.request') as r:
+            r.side_effect = requests.exceptions.ConnectionError(
+                'Connection refused')
+            e = self.assertRaises(
+                apiclient.APIUnreachableException, apiclient.Client,
+                base_url=BASE_URL)
+
+        self.assertEqual(BASE_URL, e.url)
+        self.assertIsNone(e.status_code)
+        self.assertIn('Connection refused', e.text)
 
     def test_capabilities_absent_is_empty_list(self):
         # An older server which does not advertise capabilities at all
@@ -202,6 +255,61 @@ class StatusCodeTestCase(ClientTestCase):
             self.client._actual_request_url('GET', '', allow_redirects=False))
 
 
+class TransportFailureTestCase(ClientTestCase):
+    """requests raising instead of answering, wherever it is called."""
+
+    def test_a_request_which_never_answers_raises_unreachable(self):
+        r = self.request(requests.exceptions.ConnectionError('no route to host'))
+        e = self.assertRaises(
+            apiclient.APIUnreachableException,
+            self.client._actual_request_url, 'GET', '/source')
+
+        self.assertEqual('API unreachable', e.message)
+        self.assertEqual('GET', e.method)
+        self.assertEqual(BASE_URL + '/source', e.url)
+        self.assertIsNone(e.status_code)
+        self.assertIn('no route to host', e.text)
+        self.assertEqual(1, r.call_count)
+
+    def test_a_timeout_raises_unreachable_too(self):
+        # Anything under RequestException, not just a refused
+        # connection: a timeout, a DNS failure and a TLS failure all
+        # arrive here and none of them is a response.
+        self.request(requests.exceptions.Timeout('timed out'))
+        self.assertRaises(
+            apiclient.APIUnreachableException,
+            self.client._actual_request_url, 'GET', '/source')
+
+    def test_the_original_error_is_kept_as_the_cause(self):
+        # --verbose has nothing to print without it, and a bug report
+        # needs to say which transport failure it was.
+        original = requests.exceptions.SSLError('certificate verify failed')
+        self.request(original)
+        e = self.assertRaises(
+            apiclient.APIUnreachableException,
+            self.client._actual_request_url, 'GET', '/source')
+        self.assertIs(original, e.__cause__)
+
+    def test_authentication_which_never_answers_raises_unreachable(self):
+        self.client.cached_auth = None
+        self.request(base.FakeResponse(status_code=200, body={}),
+                     requests.exceptions.ConnectionError('refused'))
+        e = self.assertRaises(
+            apiclient.APIUnreachableException,
+            self.client._request_url, 'GET', '/source')
+
+        # The auth endpoint, not the one the caller asked for.
+        self.assertEqual(BASE_URL + '/auth', e.url)
+        self.assertEqual('POST', e.method)
+
+    def test_it_is_an_api_exception(self):
+        # An embedder catching APIException catches this as well, which
+        # is the whole reason it lives in this module rather than being
+        # a requests exception the CLI knows about.
+        self.assertTrue(
+            issubclass(apiclient.APIUnreachableException, apiclient.APIException))
+
+
 class AuthenticateTestCase(ClientTestCase):
     def test_credentials_come_from_the_environment(self):
         r = self.request(base.FakeResponse(body={'access_token': 'tok'}))
@@ -254,6 +362,21 @@ class AuthenticateTestCase(ClientTestCase):
         e = self.assertRaises(
             apiclient.UnauthenticatedException, self.client._authenticate)
         self.assertEqual(500, e.status_code)
+
+    def test_a_200_with_no_token_raises_invalid(self):
+        # Something which is not Kerbside answering 200 to everything.
+        # It used to be a KeyError on 'access_token'.
+        self.request(base.FakeResponse(body={'welcome': 'to nginx'}))
+        e = self.assertRaises(
+            apiclient.InvalidException, self.client._authenticate)
+        self.assertIn(BASE_URL + '/auth', str(e))
+        self.assertIn('carried no access token', str(e))
+
+    def test_a_200_which_is_not_json_raises_invalid(self):
+        self.request(base.FakeResponse(text='<html>login here</html>'))
+        e = self.assertRaises(
+            apiclient.InvalidException, self.client._authenticate)
+        self.assertIn('was not JSON', str(e))
 
 
 class RequestUrlTestCase(ClientTestCase):
@@ -390,6 +513,30 @@ class EndpointTestCase(ClientTestCase):
         self.assertEqual(
             {'check_capability'} | {row[0] for row in self.ENDPOINTS}, public)
 
+    def test_a_non_json_body_raises_invalid_from_every_endpoint(self):
+        # Every endpoint which decodes JSON goes through
+        # Client._request_json, so none of them can reach .json()
+        # directly and raise a JSONDecodeError at the user. The .vv
+        # endpoints are excluded because they return the body as text
+        # and never decode it.
+        for name, args, method, url, kind in self.ENDPOINTS:
+            if kind != 'json':
+                continue
+
+            self.request(base.FakeResponse(text='<html>not json</html>'))
+            e = self.assertRaises(
+                apiclient.InvalidException, getattr(self.client, name), *args)
+            self.assertIn(BASE_URL + url, str(e),
+                          'wrong url in the message from %s' % name)
+
+    def test_a_vv_endpoint_does_not_decode_its_body(self):
+        # The counterpart: a .vv file is not JSON and must not be read
+        # as any, so the helper above must not have been wired to these.
+        self.request(base.FakeResponse(text='[virt-viewer]\ntype=spice\n'))
+        self.assertEqual(
+            '[virt-viewer]\ntype=spice\n',
+            self.client.get_console_direct_vv('ovirt', 'uuid1'))
+
     def test_audit_limit_is_stringified(self):
         # The limit arrives from click as an int and is concatenated
         # into the query string, so it has to survive str().
@@ -406,6 +553,59 @@ class EndpointTestCase(ClientTestCase):
         r = self.request(base.FakeResponse(body={}))
         self.client.get_source('one/../two')
         self.assertEqual(BASE_URL + '/source/one/../two', r.call_args[0][1])
+
+
+class ResponseJsonTestCase(base.ApiClientStateTestCase):
+    def test_json_is_returned(self):
+        self.assertEqual(
+            {'a': 1}, apiclient.response_json(base.FakeResponse(body={'a': 1}),
+                                              BASE_URL))
+
+    def test_a_body_which_is_not_json_raises_invalid(self):
+        e = self.assertRaises(
+            apiclient.InvalidException, apiclient.response_json,
+            base.FakeResponse(text='<html>nope</html>'), BASE_URL + '/source')
+        self.assertIn(BASE_URL + '/source', str(e))
+        self.assertIn('nope', str(e))
+
+    def test_the_decode_error_is_kept_as_the_cause(self):
+        e = self.assertRaises(
+            apiclient.InvalidException, apiclient.response_json,
+            base.FakeResponse(text='<html>'), BASE_URL)
+        self.assertIsInstance(e.__cause__, ValueError)
+
+    def test_an_empty_body_is_not_json_either(self):
+        e = self.assertRaises(
+            apiclient.InvalidException, apiclient.response_json,
+            base.FakeResponse(text=''), BASE_URL)
+        self.assertIn('(empty body)', str(e))
+
+    def test_invalid_is_not_an_api_exception(self):
+        # Deliberate: there is no status code to report, so it does not
+        # fit APIException's constructor and gets its own handler in the
+        # CLI group.
+        self.assertFalse(
+            issubclass(apiclient.InvalidException, apiclient.APIException))
+
+
+class BodyExcerptTestCase(base.ApiClientStateTestCase):
+    def test_empty(self):
+        self.assertEqual('(empty body)', apiclient.body_excerpt(''))
+        self.assertEqual('(empty body)', apiclient.body_excerpt(None))
+
+    def test_whitespace_is_collapsed(self):
+        # An HTML error page is mostly newlines and indentation, and the
+        # message it ends up in is one line.
+        self.assertEqual(
+            'a b c', apiclient.body_excerpt('a\n   b\n\tc\n'))
+
+    def test_long_bodies_are_truncated(self):
+        excerpt = apiclient.body_excerpt('x' * 500)
+        self.assertEqual(203, len(excerpt))
+        self.assertTrue(excerpt.endswith('...'))
+
+    def test_a_body_at_the_limit_is_not_truncated(self):
+        self.assertEqual('x' * 200, apiclient.body_excerpt('x' * 200))
 
 
 class UserAgentTestCase(base.ApiClientStateTestCase):

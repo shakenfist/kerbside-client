@@ -18,7 +18,14 @@ class IncapableException(Exception):
 
 
 class InvalidException(Exception):
-    pass
+    """A response arrived, but it was not one this client can read.
+
+    A 200 whose body is not JSON, or a successful authentication with
+    no token in it. Both mean something which is not Kerbside answered
+    -- a login portal, or a proxy's error page served with the wrong
+    status -- so there is no status code worth carrying and this is not
+    an APIException.
+    """
 
 
 class APIException(Exception):
@@ -50,6 +57,18 @@ class InternalServerError(APIException):
     pass
 
 
+class APIUnreachableException(APIException):
+    """The request never produced a response at all.
+
+    A refused connection, a hostname that does not resolve, a TLS
+    failure, a timeout: whatever requests raises instead of answering.
+    It subclasses APIException so that a caller catching that keeps
+    catching every failure of a request, but there was no response, so
+    status_code is None and text carries the underlying error rather
+    than a body.
+    """
+
+
 STATUS_CODES_TO_ERRORS = {
     400: RequestMalformedException,
     401: UnauthenticatedException,
@@ -57,6 +76,39 @@ STATUS_CODES_TO_ERRORS = {
     404: ResourceNotFoundException,
     500: InternalServerError,
 }
+
+
+def body_excerpt(text, limit=200):
+    """As much of a response body as belongs in a one line message.
+
+    An error page from a proxy or a load balancer is HTML and can run
+    to kilobytes, so it is collapsed to a single line and truncated.
+    The first of it is the part worth keeping: a title or a server
+    banner usually names whatever answered instead of Kerbside.
+    """
+    if not text:
+        return '(empty body)'
+
+    collapsed = ' '.join(text.split())
+    if len(collapsed) <= limit:
+        return collapsed
+    return collapsed[:limit] + '...'
+
+
+def response_json(r, url):
+    """The body of a response as JSON, or InvalidException.
+
+    Every response this client reads as JSON comes through here.
+    requests raises its own JSONDecodeError on a body that will not
+    parse, and the json module raises one which is not the same class,
+    so both are caught as ValueError -- their common ancestor and the
+    only thing the two versions agree on.
+    """
+    try:
+        return r.json()
+    except ValueError as e:
+        raise InvalidException(
+            'Response from %s was not JSON: %s' % (url, body_excerpt(r.text))) from e
 
 
 class Client(object):
@@ -78,11 +130,15 @@ class Client(object):
         self._collect_capabilities()
 
     def _collect_capabilities(self):
-        r = requests.request(
-            'GET', self.base_url, allow_redirects=True,
-            headers={'Accept': 'application/json'})
-        LOG.debug('Capabiltiies request returned: %s' % r.text)
-        self.root_json = r.json()
+        # Through _actual_request_url rather than a requests call of its
+        # own. That method maps the status code, and this probe was the
+        # only request in the client which skipped the mapping -- so a
+        # 502 or 503 from a proxy in front of the API used to reach
+        # .json() as an HTML error page and raise from there. It is also
+        # the first request any command makes, which made it the most
+        # likely request to fail and the one worst equipped to say so.
+        r = self._actual_request_url('GET', '')
+        self.root_json = response_json(r, self.base_url)
         self.capabilities = self.root_json.get('capabilities', [])
         LOG.debug('Collected capabilities: %s' % self.capabilities)
 
@@ -103,8 +159,16 @@ class Client(object):
             data = json.dumps(data, indent=4, sort_keys=True)
 
         start_time = time.time()
-        r = requests.request(method, url, data=data, headers=h,
-                             allow_redirects=allow_redirects)
+        try:
+            r = requests.request(method, url, data=data, headers=h,
+                                 allow_redirects=allow_redirects)
+        except requests.exceptions.RequestException as e:
+            # Wrapped here rather than left to the caller so that an
+            # embedder catching APIException does not have to catch
+            # requests' hierarchy as well. Which HTTP library this
+            # module uses is its own business.
+            raise APIUnreachableException(
+                'API unreachable', method, url, None, str(e)) from e
         end_time = time.time()
 
         LOG.debug('-------------------------------------------------------')
@@ -140,22 +204,35 @@ class Client(object):
     def _authenticate(self):
         LOG.debug('Authentication request made, contents not logged')
         auth_url = self.base_url + '/auth'
-        r = requests.request(
-            'POST', auth_url,
-            data=json.dumps(
-                {
-                    'username': os.environ.get('OS_USERNAME', None),
-                    'password': os.environ.get('OS_PASSWORD', None)
-                }),
-            headers={
-                'Content-Type': 'application/json',
-                'User-Agent': get_user_agent(),
-                'Accept': 'application/json'
-                })
+        try:
+            r = requests.request(
+                'POST', auth_url,
+                data=json.dumps(
+                    {
+                        'username': os.environ.get('OS_USERNAME', None),
+                        'password': os.environ.get('OS_PASSWORD', None)
+                    }),
+                headers={
+                    'Content-Type': 'application/json',
+                    'User-Agent': get_user_agent(),
+                    'Accept': 'application/json'
+                    })
+        except requests.exceptions.RequestException as e:
+            raise APIUnreachableException(
+                'API unreachable', 'POST', auth_url, None, str(e)) from e
+
         if r.status_code != 200:
             raise UnauthenticatedException('API unauthenticated', 'POST', auth_url,
                                            r.status_code, r.text)
-        return 'Bearer %s' % r.json()['access_token']
+
+        # A 200 from something which is not Kerbside -- a login portal
+        # answering every path -- parses as JSON and has no token in it.
+        body = response_json(r, auth_url)
+        if 'access_token' not in body:
+            raise InvalidException(
+                'Response from %s carried no access token: %s'
+                % (auth_url, body_excerpt(r.text)))
+        return 'Bearer %s' % body['access_token']
 
     def _request_url(self, method, url, data=None):
         # NOTE(mikal): if we are not authenticated, probe the base_url looking
@@ -174,26 +251,31 @@ class Client(object):
             self.cached_auth = self._authenticate()
             return self._actual_request_url(method, url, data=data)
 
+    def _request_json(self, method, url, data=None):
+        """A request whose response body is read as JSON.
+
+        Every endpoint but the two which return a .vv file goes through
+        here, so that none of them calls .json() directly and skips the
+        InvalidException the helper raises.
+        """
+        r = self._request_url(method, url, data=data)
+        return response_json(r, self.base_url + url)
+
     def get_sources(self):
-        r = self._request_url('GET', '/source')
-        return r.json()
+        return self._request_json('GET', '/source')
 
     def get_source(self, name):
-        r = self._request_url('GET', '/source/' + name)
-        return r.json()
+        return self._request_json('GET', '/source/' + name)
 
     def get_consoles(self):
-        r = self._request_url('GET', '/console')
-        return r.json()
+        return self._request_json('GET', '/console')
 
     def get_console(self, source, uuid):
-        r = self._request_url('GET', '/console/' + source + '/' + uuid)
-        return r.json()
+        return self._request_json('GET', '/console/' + source + '/' + uuid)
 
     def get_console_audit(self, source, uuid, limit):
-        r = self._request_url('GET', '/console/' + source + '/' + uuid +
-                              '/audit?limit=' + str(limit))
-        return r.json()
+        return self._request_json('GET', '/console/' + source + '/' + uuid +
+                                  '/audit?limit=' + str(limit))
 
     def get_console_direct_vv(self, source, uuid):
         r = self._request_url('GET', '/console/direct/' + source + '/' + uuid +
@@ -206,17 +288,14 @@ class Client(object):
         return r.text
 
     def console_terminate(self, source, uuid):
-        r = self._request_url('GET', '/console/' + source + '/' + uuid +
-                              '/terminate')
-        return r.json()
+        return self._request_json('GET', '/console/' + source + '/' + uuid +
+                                  '/terminate')
 
     def get_sessions(self):
-        r = self._request_url('GET', '/session')
-        return r.json()
+        return self._request_json('GET', '/session')
 
     def session_terminate(self, session_id):
-        r = self._request_url('GET', '/session/' + session_id + '/terminate')
-        return r.json()
+        return self._request_json('GET', '/session/' + session_id + '/terminate')
 
 
 VERSION_CACHE = None
