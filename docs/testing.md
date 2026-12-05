@@ -128,9 +128,11 @@ described. That is fixed, so it and
 the exit code under shorter names, which is what this page said would
 happen to them.
 
-## Tests which assert that a traceback still happens
+## Tests which hold the exception boundary
 
-Two of them, and they are the reason the fix for #45 is not simply
+Two of them, pulling in opposite directions. One asserts that a defect
+still produces a traceback; the other asserts that no expected failure
+does. Together they are the reason the fix for #45 is not simply
 `except Exception` in the CLI group.
 
 * `GroupCatchExceptionsTestCase.test_a_programming_error_still_raises`
@@ -141,10 +143,13 @@ Two of them, and they are the reason the fix for #45 is not simply
   `NameError` on an ordinary invocation, and a handler broad enough to
   catch that would have reported a defect in this client as a problem
   with the server.
-* `GroupCatchExceptionsTestCase.test_every_api_exception_subclass_is_caught`
-  is the other half: it walks `apiclient` for `APIException`
-  subclasses and fails if any of them has no handler. Between the two,
-  a new exception class cannot reach a user as a traceback by being
+* `GroupCatchExceptionsTestCase.test_every_exception_class_in_apiclient_is_caught`
+  is the other half: it walks `apiclient` for every class it defines
+  which is an `Exception`, and fails if any of them has no handler.
+  Every class, not just the `APIException` subclasses -- `apiclient`
+  has plain `Exception` subclasses too, and a walk over only one half
+  would have let the next one through. Between the two tests, a new
+  exception class cannot reach a user as a traceback by being
   forgotten, and a defect cannot stop producing one.
 
 ## Tests that fail when the code grows

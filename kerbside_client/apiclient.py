@@ -78,24 +78,41 @@ STATUS_CODES_TO_ERRORS = {
 }
 
 
-def body_excerpt(text, limit=200):
+def _body_excerpt(text, limit=200):
     """As much of a response body as belongs in a one line message.
 
     An error page from a proxy or a load balancer is HTML and can run
     to kilobytes, so it is collapsed to a single line and truncated.
     The first of it is the part worth keeping: a title or a server
     banner usually names whatever answered instead of Kerbside.
+
+    The body is whatever the far end sent, and the excerpt ends up on a
+    terminal through LOG.error, so two things happen before it is
+    returned. It is sliced before it is collapsed, because collapsing a
+    multi-megabyte error page to keep 200 characters of it copies the
+    whole thing twice on a path which is already failing. And every
+    character which is not printable is replaced, because a hostile or
+    compromised server could otherwise put an escape sequence on the
+    user's terminal.
     """
     if not text:
         return '(empty body)'
 
-    collapsed = ' '.join(text.split())
+    # Four times the limit is slack enough for the whitespace an HTML
+    # page indents with. A slice that is nothing but whitespace falls
+    # back to the whole body rather than claiming it was empty.
+    collapsed = ' '.join(text[:limit * 4].split())
+    if not collapsed:
+        collapsed = ' '.join(text.split())
+    collapsed = ''.join(
+        c if c.isprintable() else '?' for c in collapsed)
+
     if len(collapsed) <= limit:
         return collapsed
     return collapsed[:limit] + '...'
 
 
-def response_json(r, url):
+def _response_json(r, url, quote_body=True):
     """The body of a response as JSON, or InvalidException.
 
     Every response this client reads as JSON comes through here.
@@ -103,12 +120,22 @@ def response_json(r, url):
     parse, and the json module raises one which is not the same class,
     so both are caught as ValueError -- their common ancestor and the
     only thing the two versions agree on.
+
+    quote_body=False leaves the excerpt out of the message, for the
+    authentication response: see _authenticate().
+
+    What the body decodes *to* is not checked here, because a JSON
+    array is a legitimate response from this API -- /source, /console
+    and /session all return one. A caller that needs an object says so
+    itself, which is why the two that index into the body check it.
     """
     try:
         return r.json()
     except ValueError as e:
+        if not quote_body:
+            raise InvalidException('%s did not return JSON' % url) from e
         raise InvalidException(
-            '%s did not return JSON: %s' % (url, body_excerpt(r.text))) from e
+            '%s did not return JSON: %s' % (url, _body_excerpt(r.text))) from e
 
 
 class Client(object):
@@ -138,7 +165,18 @@ class Client(object):
         # the first request any command makes, which made it the most
         # likely request to fail and the one worst equipped to say so.
         r = self._actual_request_url('GET', '')
-        self.root_json = response_json(r, self.base_url)
+        self.root_json = _response_json(r, self.base_url)
+
+        # The root document is indexed below, so it has to be an object.
+        # A JSON array or scalar here is something which is not Kerbside
+        # answering on this host, and is the same class of failure as a
+        # body which does not parse at all -- not an AttributeError at
+        # the user.
+        if not isinstance(self.root_json, dict):
+            raise InvalidException(
+                '%s did not return a JSON object: %s'
+                % (self.base_url, _body_excerpt(r.text)))
+
         self.capabilities = self.root_json.get('capabilities', [])
         LOG.debug('Collected capabilities: %s' % self.capabilities)
 
@@ -227,11 +265,17 @@ class Client(object):
 
         # A 200 from something which is not Kerbside -- a login portal
         # answering every path -- parses as JSON and has no token in it.
-        body = response_json(r, auth_url)
-        if 'access_token' not in body:
-            raise InvalidException(
-                '%s returned no access token: %s'
-                % (auth_url, body_excerpt(r.text)))
+        #
+        # Neither failure below quotes the body, although every other
+        # failure in this module does, and this is the one request whose
+        # contents are deliberately kept out of the debug log above. A
+        # response with no access_token can still carry a refresh token,
+        # a session identifier or a differently named token from
+        # whatever answered, and these messages go to stderr and into
+        # pasted bug reports. The URL is enough to say what failed.
+        body = _response_json(r, auth_url, quote_body=False)
+        if not isinstance(body, dict) or 'access_token' not in body:
+            raise InvalidException('%s returned no access token' % auth_url)
         return 'Bearer %s' % body['access_token']
 
     def _request_url(self, method, url, data=None):
@@ -259,7 +303,7 @@ class Client(object):
         InvalidException the helper raises.
         """
         r = self._request_url(method, url, data=data)
-        return response_json(r, self.base_url + url)
+        return _response_json(r, self.base_url + url)
 
     def get_sources(self):
         return self._request_json('GET', '/source')

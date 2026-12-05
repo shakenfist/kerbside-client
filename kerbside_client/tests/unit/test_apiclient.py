@@ -79,6 +79,54 @@ class ClientConstructionTestCase(base.ApiClientStateTestCase):
         self.assertIn(BASE_URL, str(e))
         self.assertIn('Please log in', str(e))
 
+    def test_a_probe_body_which_is_not_an_object_raises_invalid(self):
+        # A 200 whose body is valid JSON but not an object: another API
+        # answering on this host, or a proxy returning []. It used to be
+        # an AttributeError from .get('capabilities') for an array and a
+        # traceback either way.
+        for body in ([], 42, 'a string', None):
+            with mock.patch('kerbside_client.apiclient.requests.request') as r:
+                r.return_value = base.FakeResponse(
+                    body=body, text=json.dumps(body))
+                e = self.assertRaises(
+                    apiclient.InvalidException, apiclient.Client,
+                    base_url=BASE_URL)
+
+            self.assertIn('did not return a JSON object', str(e),
+                          'wrong message for a body of %r' % (body,))
+            self.assertIn(BASE_URL, str(e))
+
+    def test_a_404_on_the_probe_fails_construction(self):
+        # Pinning the choice rather than softening it. The probe maps
+        # status codes now, so a root URL which answers 404 fails in
+        # __init__ where it used to leave capabilities empty -- but it
+        # never got further than that: _request_url() probes the same
+        # URL with redirects disabled before authenticating, and has
+        # always raised ResourceNotFoundException from there. All that
+        # moved is where the same exception comes from, and the message
+        # now names a URL rather than arriving from a later request.
+        with mock.patch('kerbside_client.apiclient.requests.request') as r:
+            r.return_value = base.FakeResponse(
+                status_code=404, body={'error': 'not found'})
+            e = self.assertRaises(
+                apiclient.ResourceNotFoundException, apiclient.Client,
+                base_url=BASE_URL)
+
+        self.assertEqual(404, e.status_code)
+        self.assertEqual(BASE_URL, e.url)
+
+    def test_a_401_on_the_probe_fails_construction(self):
+        # The other status a root URL without a Kerbside behind it
+        # tends to answer. Same reasoning as the 404 above.
+        with mock.patch('kerbside_client.apiclient.requests.request') as r:
+            r.return_value = base.FakeResponse(
+                status_code=401, body={'error': 'denied'})
+            e = self.assertRaises(
+                apiclient.UnauthenticatedException, apiclient.Client,
+                base_url=BASE_URL)
+
+        self.assertEqual(401, e.status_code)
+
     def test_an_unreachable_server_raises_unreachable(self):
         with mock.patch('kerbside_client.apiclient.requests.request') as r:
             r.side_effect = requests.exceptions.ConnectionError(
@@ -372,11 +420,37 @@ class AuthenticateTestCase(ClientTestCase):
         self.assertIn(BASE_URL + '/auth', str(e))
         self.assertIn('returned no access token', str(e))
 
+    def test_a_200_which_is_not_an_object_raises_invalid(self):
+        # A JSON array or scalar from /auth. It used to be a TypeError
+        # from the "'access_token' not in body" test, which is a
+        # traceback rather than a message.
+        for body in ([], 42, 'a string', None):
+            self.request(base.FakeResponse(body=body, text=json.dumps(body)))
+            e = self.assertRaises(
+                apiclient.InvalidException, self.client._authenticate)
+            self.assertIn('returned no access token', str(e),
+                          'wrong message for a body of %r' % (body,))
+
     def test_a_200_which_is_not_json_raises_invalid(self):
         self.request(base.FakeResponse(text='<html>login here</html>'))
         e = self.assertRaises(
             apiclient.InvalidException, self.client._authenticate)
         self.assertIn('did not return JSON', str(e))
+
+    def test_no_authentication_failure_quotes_the_body(self):
+        # The one request whose contents are deliberately kept out of
+        # the debug log, so its failures must not put them on stderr
+        # either: a 200 without an access_token can still carry a
+        # refresh token or a session identifier.
+        for response in (base.FakeResponse(
+                             body={'refresh_token': 'sekrit-refresh'}),
+                         base.FakeResponse(
+                             text='<html>sekrit-refresh</html>')):
+            self.request(response)
+            e = self.assertRaises(
+                apiclient.InvalidException, self.client._authenticate)
+            self.assertIn(BASE_URL + '/auth', str(e))
+            self.assertNotIn('sekrit-refresh', str(e))
 
 
 class RequestUrlTestCase(ClientTestCase):
@@ -532,10 +606,17 @@ class EndpointTestCase(ClientTestCase):
     def test_a_vv_endpoint_does_not_decode_its_body(self):
         # The counterpart: a .vv file is not JSON and must not be read
         # as any, so the helper above must not have been wired to these.
-        self.request(base.FakeResponse(text='[virt-viewer]\ntype=spice\n'))
-        self.assertEqual(
-            '[virt-viewer]\ntype=spice\n',
-            self.client.get_console_direct_vv('ovirt', 'uuid1'))
+        # Driven off the table rather than naming a method, so that a
+        # new raw-body endpoint is covered the day it is added.
+        raw = [row for row in self.ENDPOINTS if row[4] == 'text']
+        self.assertEqual(2, len(raw))
+
+        for name, args, method, url, kind in raw:
+            self.request(base.FakeResponse(text='[virt-viewer]\ntype=spice\n'))
+            self.assertEqual(
+                '[virt-viewer]\ntype=spice\n',
+                getattr(self.client, name)(*args),
+                '%s decoded its body' % name)
 
     def test_audit_limit_is_stringified(self):
         # The limit arrives from click as an int and is concatenated
@@ -558,27 +639,48 @@ class EndpointTestCase(ClientTestCase):
 class ResponseJsonTestCase(base.ApiClientStateTestCase):
     def test_json_is_returned(self):
         self.assertEqual(
-            {'a': 1}, apiclient.response_json(base.FakeResponse(body={'a': 1}),
-                                              BASE_URL))
+            {'a': 1}, apiclient._response_json(
+                base.FakeResponse(body={'a': 1}), BASE_URL))
+
+    def test_a_json_array_is_returned(self):
+        # /source, /console and /session all answer with an array, so
+        # the helper must not insist on an object. The two callers which
+        # index into the body check the shape themselves.
+        self.assertEqual(
+            [{'name': 'ovirt'}],
+            apiclient._response_json(
+                base.FakeResponse(body=[{'name': 'ovirt'}]), BASE_URL))
 
     def test_a_body_which_is_not_json_raises_invalid(self):
         e = self.assertRaises(
-            apiclient.InvalidException, apiclient.response_json,
+            apiclient.InvalidException, apiclient._response_json,
             base.FakeResponse(text='<html>nope</html>'), BASE_URL + '/source')
         self.assertIn(BASE_URL + '/source', str(e))
         self.assertIn('nope', str(e))
 
     def test_the_decode_error_is_kept_as_the_cause(self):
         e = self.assertRaises(
-            apiclient.InvalidException, apiclient.response_json,
+            apiclient.InvalidException, apiclient._response_json,
             base.FakeResponse(text='<html>'), BASE_URL)
         self.assertIsInstance(e.__cause__, ValueError)
 
     def test_an_empty_body_is_not_json_either(self):
         e = self.assertRaises(
-            apiclient.InvalidException, apiclient.response_json,
+            apiclient.InvalidException, apiclient._response_json,
             base.FakeResponse(text=''), BASE_URL)
         self.assertIn('(empty body)', str(e))
+
+    def test_quote_body_false_leaves_the_body_out(self):
+        # The authentication response takes this path: it is the one
+        # body this module deliberately does not log, because a 200
+        # without an access_token can still carry other secrets.
+        e = self.assertRaises(
+            apiclient.InvalidException, apiclient._response_json,
+            base.FakeResponse(text='<html>Bearer sekrit</html>'),
+            BASE_URL + '/auth', False)
+        self.assertIn(BASE_URL + '/auth', str(e))
+        self.assertNotIn('sekrit', str(e))
+        self.assertIsInstance(e.__cause__, ValueError)
 
     def test_invalid_is_not_an_api_exception(self):
         # Deliberate: there is no status code to report, so it does not
@@ -590,22 +692,58 @@ class ResponseJsonTestCase(base.ApiClientStateTestCase):
 
 class BodyExcerptTestCase(base.ApiClientStateTestCase):
     def test_empty(self):
-        self.assertEqual('(empty body)', apiclient.body_excerpt(''))
-        self.assertEqual('(empty body)', apiclient.body_excerpt(None))
+        self.assertEqual('(empty body)', apiclient._body_excerpt(''))
+        self.assertEqual('(empty body)', apiclient._body_excerpt(None))
 
     def test_whitespace_is_collapsed(self):
         # An HTML error page is mostly newlines and indentation, and the
         # message it ends up in is one line.
         self.assertEqual(
-            'a b c', apiclient.body_excerpt('a\n   b\n\tc\n'))
+            'a b c', apiclient._body_excerpt('a\n   b\n\tc\n'))
 
     def test_long_bodies_are_truncated(self):
-        excerpt = apiclient.body_excerpt('x' * 500)
+        excerpt = apiclient._body_excerpt('x' * 500)
         self.assertEqual(203, len(excerpt))
         self.assertTrue(excerpt.endswith('...'))
 
     def test_a_body_at_the_limit_is_not_truncated(self):
-        self.assertEqual('x' * 200, apiclient.body_excerpt('x' * 200))
+        self.assertEqual('x' * 200, apiclient._body_excerpt('x' * 200))
+
+    def test_control_characters_are_replaced(self):
+        # The excerpt reaches a terminal through LOG.error, and the body
+        # is whatever the far end sent, so an escape sequence from a
+        # hostile or compromised server must not be executed by it.
+        self.assertEqual(
+            '?[2J?[H cleared your screen',
+            apiclient._body_excerpt('\x1b[2J\x1b[H cleared your screen'))
+        self.assertEqual('a?b', apiclient._body_excerpt('a\x00b'))
+        self.assertEqual('a?b', apiclient._body_excerpt('a\x7fb'))
+
+    def test_printable_non_ascii_survives(self):
+        # Only the unprintable characters go: an error page in another
+        # language is still the useful part of the message.
+        self.assertEqual('niño ©', apiclient._body_excerpt('niño ©'))
+
+    def test_only_the_start_of_a_huge_body_is_examined(self):
+        # Sliced before it is collapsed, so a multi-megabyte error page
+        # is not copied twice to keep 200 characters of it.
+        excerpt = apiclient._body_excerpt('y' * 5000000)
+        self.assertEqual('y' * 200 + '...', excerpt)
+
+    def test_the_slice_bounds_what_can_appear(self):
+        # The visible edge of the slice above, and what pins it: four
+        # times the limit of body is examined, so a word padded past
+        # that is not in the excerpt even though the excerpt is short.
+        self.assertEqual(
+            'header',
+            apiclient._body_excerpt('header' + ' ' * 1000 + 'footer'))
+
+    def test_a_body_which_starts_with_whitespace_is_still_excerpted(self):
+        # The slice above would otherwise report an empty excerpt for a
+        # body whose first 800 characters are all indentation.
+        self.assertEqual(
+            'the actual message',
+            apiclient._body_excerpt('\n' * 2000 + 'the actual message'))
 
 
 class UserAgentTestCase(base.ApiClientStateTestCase):

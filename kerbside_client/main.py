@@ -56,6 +56,16 @@ class GroupCatchExceptions(click.Group):
             LOG.error('Not configured: %s' % e)
             sys.exit(1)
 
+        except apiclient.IncapableException as e:
+            # Nothing in this repository raises this: check_capability()
+            # returns a bool and no caller turns it into an exception.
+            # It is public, so an embedder may, and the walk in
+            # test_main.py requires a handler for every exception class
+            # apiclient defines -- a class with no handler is a
+            # traceback waiting for its first raise site.
+            LOG.error('Server is not capable: %s' % e)
+            sys.exit(1)
+
         except apiclient.APIUnreachableException as e:
             # Before the bare APIException below, which it subclasses.
             # There is no status code to report and e.text is the

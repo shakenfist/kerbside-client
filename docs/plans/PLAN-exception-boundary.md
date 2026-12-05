@@ -238,17 +238,26 @@ embedders, and this change is already touching the exception taxonomy
 enough to review. Worth an issue of its own if it is still dead in six
 months.
 
+Review round amendment: keeping it means it needs a handler like every
+other class here. The first version of the forgotten-handler test
+walked only the `APIException` subclasses, so it did not notice that a
+public, plain-`Exception` class had none -- which is precisely the hole
+the test exists to close. Step 4 widened the walk to every exception
+class `apiclient` defines and gave `IncapableException` a handler.
+
 ## Execution
 
-One commit per step. Steps 1 to 3 each stand alone: the tree builds and
-the suite passes after each.
+One commit per step. Steps 1 to 4 each stand alone: the tree builds and
+the suite passes after each. Step 4 was added during review and is
+described in the pull request's comment thread.
 
-| Step | What | Files |
-| --- | --- | --- |
-| 1 | Transport and non-JSON failures become our exceptions: `APIUnreachableException`, `InvalidException` raised from a shared JSON helper, probe reuses `_actual_request_url`. Tests for each, mocking `requests.request` only. | `apiclient.py`, `tests/unit/test_apiclient.py` |
-| 2 | The group catches `UnconfiguredException`, `APIUnreachableException`, `InvalidException` and bare `APIException`. Flip `test_an_unmapped_api_error_is_not_caught` and `test_unconfigured_is_not_caught_either` to assert the message and the exit code, renaming both. Add a test per new handler. | `main.py`, `tests/unit/test_main.py` |
-| 3 | Documentation: rewrite `docs/testing.md:118-128` so it no longer claims a known defect, extend the status-to-exception table and step 2 of "How a command reaches the server" in `ARCHITECTURE.md`, and register this plan in `docs/plans/index.md`. | `docs/testing.md`, `ARCHITECTURE.md`, `docs/plans/index.md` |
-| 4 | Push audit: `pre-commit run --all-files`, `tox -eflake8`, `tox -epy3`, and the mutation check from step 2's success criteria. | - |
+| Step | What | Files | Status | Merged |
+| --- | --- | --- | --- | --- |
+| 1 | Transport and non-JSON failures become our exceptions: `APIUnreachableException`, `InvalidException` raised from a shared JSON helper, probe reuses `_actual_request_url`. Tests for each, mocking `requests.request` only. | `apiclient.py`, `tests/unit/test_apiclient.py` | Complete | |
+| 2 | The group catches `UnconfiguredException`, `APIUnreachableException`, `InvalidException` and bare `APIException`. Flip `test_an_unmapped_api_error_is_not_caught` and `test_unconfigured_is_not_caught_either` to assert the message and the exit code, renaming both. Add a test per new handler. | `main.py`, `tests/unit/test_main.py` | Complete | |
+| 3 | Documentation: rewrite `docs/testing.md:118-128` so it no longer claims a known defect, extend the status-to-exception table and step 2 of "How a command reaches the server" in `ARCHITECTURE.md`, and register this plan in `docs/plans/index.md`. | `docs/testing.md`, `ARCHITECTURE.md`, `docs/plans/index.md` | Complete | |
+| 4 | Review round: shape guards on the two callers which index a decoded body, the authentication body kept out of its own failure messages, the forgotten-handler walk extended to every exception class `apiclient` defines plus a handler for `IncapableException`, and the excerpt helpers made private, bounded and safe for a terminal. | `apiclient.py`, `main.py`, both test files, `ARCHITECTURE.md`, `docs/testing.md` | Complete | |
+| 5 | Push audit: `pre-commit run --all-files`, `tox -eflake8`, `tox -epy3`, and the mutation check from step 2's success criteria. | - | Complete | |
 
 Step 3 note: PR #46 is open against `develop` and rewrites the
 `## Documentation` sections of `AGENTS.md` and `ARCHITECTURE.md`. Step
@@ -279,8 +288,16 @@ has merged by then, rebase first and check anyway.
 
 ## Future work
 
-- `IncapableException` is dead (question 5). File an issue if it
-  survives this change.
+- `IncapableException` is dead (question 5). It survives this change
+  with a handler, so it is a one-line message rather than a traceback
+  the day something raises it, but nothing raises it. File an issue.
+- The two callers which index a decoded body check its shape; the
+  endpoint payloads do not. A Kerbside which answers `/console` with
+  an array of strings rather than of objects is still a traceback in
+  `main.py`'s formatting. That is a version mismatch between client
+  and server rather than "something which is not Kerbside answered",
+  and pinning it would need a schema per endpoint, which is a change
+  of its own.
 - `--verbose` does not currently promise a traceback for a failure that
   is now a message. If one of these turns out to need debugging in the
   field, `LOG.exception` under `--verbose` is the obvious follow-up and

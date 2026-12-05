@@ -33,7 +33,11 @@ the client in their own program gets it without importing the CLI.
    `_actual_request_url()` as every other request, so it maps status
    codes like the rest: it is the first request any command makes, and
    a deployment that is down fails here rather than anywhere more
-   informative.
+   informative. The base URL must therefore answer `200` with a JSON
+   object. That was already the requirement -- step 3 probes the same
+   URL through the same mapping before authenticating, so a root that
+   answers `404` has never got as far as a command -- but it is now
+   refused at construction rather than on the first request.
 3. On the first authenticated request, the client probes the base URL
    with redirects disabled. A `301` means the deployment has moved, and
    `base_url` is rewritten to the `Location` for the rest of the
@@ -64,6 +68,7 @@ the client in their own program gets it without importing the CLI.
    | No server configured | `UnconfiguredException` |
    | Connection refused, DNS failure, TLS failure, timeout | `APIUnreachableException` |
    | A body that is not JSON, or an authentication with no token | `InvalidException` |
+   | A root document or authentication response which is JSON but not an object | `InvalidException` |
 
    `APIUnreachableException` subclasses `APIException` so that a caller
    catching that catches every failure of a request; it carries the
@@ -71,7 +76,11 @@ the client in their own program gets it without importing the CLI.
    `InvalidException` does not, because there is no status code to
    report. Every endpoint that decodes JSON goes through
    `Client._request_json()`, which is what guarantees none of them
-   reaches `json.loads()` unguarded.
+   reaches `json.loads()` unguarded. The shape of a decoded body is
+   not checked there, because `/source`, `/console` and `/session`
+   legitimately answer with a JSON array; the two places that index
+   into a body -- the capability probe and `/auth` -- check it
+   themselves.
 
    A traceback from the CLI therefore means a defect in the client
    itself. `GroupCatchExceptions` deliberately does not catch

@@ -216,32 +216,47 @@ class GroupCatchExceptionsTestCase(base.MainStateTestCase):
 
         self.assertRaises(NameError, group, ['boom'])
 
-    def test_every_api_exception_subclass_is_caught(self):
-        # A new APIException subclass added to apiclient without a
-        # handler fails here rather than reaching a user as a traceback.
-        subclasses = [
+    def test_every_exception_class_in_apiclient_is_caught(self):
+        # Every exception class apiclient defines, not just the
+        # APIException half: InvalidException is a plain Exception and
+        # so is whichever one is added next, so a walk over only the
+        # APIException subclasses would not have noticed it. A class
+        # defined without a handler fails here rather than reaching a
+        # user as a traceback the first time something raises it --
+        # IncapableException was in exactly that state.
+        #
+        # Filtered on __module__ so that an exception class imported
+        # into apiclient one day is not claimed as ours to handle.
+        classes = [
             value for value in vars(apiclient).values()
             if isinstance(value, type)
-            and issubclass(value, apiclient.APIException)]
-        self.assertIn(apiclient.APIException, subclasses)
+            and issubclass(value, Exception)
+            and value.__module__ == apiclient.__name__]
 
-        for subclass in subclasses:
-            code, messages = self._run(subclass(
-                'API request failed', 'GET', '/source', 503, 'body'))
-            self.assertEqual(1, code, '%s was not caught' % subclass.__name__)
+        # The walk is only as good as what it finds, so assert the two
+        # shapes are both in it: a mistake in the filter above would
+        # otherwise leave this test passing over an empty list.
+        self.assertIn(apiclient.APIException, classes)
+        self.assertIn(apiclient.InvalidException, classes)
+
+        for cls in classes:
+            if issubclass(cls, apiclient.APIException):
+                instance = cls(
+                    'API request failed', 'GET', '/source', 503, 'body')
+            else:
+                instance = cls('something the server did')
+
+            code, messages = self._run(instance)
+            self.assertEqual(1, code, '%s was not caught' % cls.__name__)
             self.assertEqual(1, len(messages),
-                             '%s logged %d messages' % (subclass.__name__,
+                             '%s logged %d messages' % (cls.__name__,
                                                         len(messages)))
 
-    def test_the_exceptions_which_are_not_api_exceptions_are_caught(self):
-        # The two which are plain Exceptions, for the same reason:
-        # neither has a status code, and both are ordinary deployment
-        # failures rather than defects.
-        for exception in (apiclient.UnconfiguredException('no server'),
-                          apiclient.InvalidException('not json')):
-            code, messages = self._run(exception)
-            self.assertEqual(1, code)
-            self.assertEqual(1, len(messages))
+    def test_incapable(self):
+        code, messages = self._run(
+            apiclient.IncapableException('sessions'))
+        self.assertEqual(1, code)
+        self.assertEqual(['Server is not capable: sessions'], messages)
 
 
 class CommandTestCase(base.MainStateTestCase):
