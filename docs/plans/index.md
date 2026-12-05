@@ -14,4 +14,4 @@ There are no master plans yet.
 
 | Date | Plan | Intent | Status |
 |------|------|--------|--------|
-| 2026-12-06 | [No expected failure reaches the user as a traceback](PLAN-exception-boundary.md) | Turn misconfiguration, an unreachable or unhealthy server, an unmapped status code and a non-JSON response into one line and exit 1, keeping tracebacks for defects (issue #45) | Awaiting review |
+| 2026-12-06 | [No expected failure reaches the user as a traceback](PLAN-exception-boundary.md) | Turn misconfiguration, an unreachable or unhealthy server, an unmapped status code and a non-JSON response into one line and exit 1, keeping tracebacks for defects (issue #45) | In progress |

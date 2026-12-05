@@ -12,7 +12,7 @@ disk and no daemon.
 | Component | File | Responsibility |
 |-----------|------|----------------|
 | CLI | `kerbside_client/main.py` | The `kerbside-client` entry point: a click command group per noun (`source`, `console`, `session`), output formatting, and launching the viewer |
-| API client | `kerbside_client/apiclient.py` | `Client`, the HTTP layer: capability probe, authentication, request/response logging, status-code-to-exception mapping |
+| API client | `kerbside_client/apiclient.py` | `Client`, the HTTP layer: capability probe, authentication, request/response logging, and turning every failure -- a status code, a transport error, an unreadable body -- into one of its own exceptions |
 | Unit tests | `kerbside_client/tests/unit/` | stestr suite over both modules, run by `tox -epy3`; see [docs/testing.md](docs/testing.md) |
 
 Two files, 650 lines. Anything that is not output formatting or a
@@ -29,7 +29,11 @@ the client in their own program gets it without importing the CLI.
 2. `Client.__init__` immediately `GET`s the base URL and records
    `capabilities` from the JSON it returns. `check_capability()` reads
    that list, so a command can refuse before making a request the
-   server cannot serve.
+   server cannot serve. This probe goes through the same
+   `_actual_request_url()` as every other request, so it maps status
+   codes like the rest: it is the first request any command makes, and
+   a deployment that is down fails here rather than anywhere more
+   informative.
 3. On the first authenticated request, the client probes the base URL
    with redirects disabled. A `301` means the deployment has moved, and
    `base_url` is rewritten to the `Location` for the rest of the
@@ -50,6 +54,29 @@ the client in their own program gets it without importing the CLI.
    | 404 | `ResourceNotFoundException` |
    | 500 | `InternalServerError` |
    | any other non-200 | `APIException` |
+
+   A failure that produces no status code at all gets an exception too,
+   because the client's contract is that an expected failure is an
+   exception of ours and not the HTTP library's:
+
+   | Failure | Exception |
+   |---------|-----------|
+   | No server configured | `UnconfiguredException` |
+   | Connection refused, DNS failure, TLS failure, timeout | `APIUnreachableException` |
+   | A body that is not JSON, or an authentication with no token | `InvalidException` |
+
+   `APIUnreachableException` subclasses `APIException` so that a caller
+   catching that catches every failure of a request; it carries the
+   transport error in `text` and `None` as its status code.
+   `InvalidException` does not, because there is no status code to
+   report. Every endpoint that decodes JSON goes through
+   `Client._request_json()`, which is what guarantees none of them
+   reaches `json.loads()` unguarded.
+
+   A traceback from the CLI therefore means a defect in the client
+   itself. `GroupCatchExceptions` deliberately does not catch
+   `Exception`, and two tests in `test_main.py` hold that line -- see
+   [docs/testing.md](docs/testing.md).
 
 Every request carries a `User-Agent` built from the package version, so
 a server's logs identify which client version spoke to it.

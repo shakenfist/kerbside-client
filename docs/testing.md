@@ -114,18 +114,38 @@ land while still claiming the thing it fixed is broken.
 Mark a newly found defect the same way: a test asserting what the
 command should do, an `expectFailure` naming its issue, and a row here.
 
-Two tests -- `EndpointTestCase.test_path_components_are_not_url_escaped`
-and `GroupCatchExceptionsTestCase.test_an_unmapped_api_error_is_not_caught`
--- assert current behaviour that is defensible but surprising, and say
-so in a comment. They are not expected failures, because nothing there
-is yet decided to be wrong. The second is the nearest thing left to a
-known defect: `GroupCatchExceptions` catches five `APIException`
-subclasses by name, so a bare `APIException` -- a 502 or 503 from a
-proxy in front of the API -- still reaches the user as a traceback, and
-so does `UnconfiguredException` when a command that does need the
-server is run without one. That is tracked as
-[#45](https://github.com/shakenfist/kerbside-client/issues/45); when it
-is fixed, both tests flip to asserting the message and the exit code.
+One test -- `EndpointTestCase.test_path_components_are_not_url_escaped`
+-- asserts current behaviour that is defensible but surprising, and
+says so in a comment. It is not an expected failure, because nothing
+there is yet decided to be wrong.
+
+There were two. The other was
+`GroupCatchExceptionsTestCase.test_an_unmapped_api_error_is_not_caught`,
+which pinned the traceback issue
+[#45](https://github.com/shakenfist/kerbside-client/issues/45)
+described. That is fixed, so it and
+`test_unconfigured_is_not_caught_either` now assert the message and
+the exit code under shorter names, which is what this page said would
+happen to them.
+
+## Tests which assert that a traceback still happens
+
+Two of them, and they are the reason the fix for #45 is not simply
+`except Exception` in the CLI group.
+
+* `GroupCatchExceptionsTestCase.test_a_programming_error_still_raises`
+  raises a `NameError` inside a command and asserts it is **not**
+  caught. The boundary `GroupCatchExceptions` draws is "the server or
+  the invocation was wrong", not "something went wrong": issue
+  [#17](https://github.com/shakenfist/kerbside-client/issues/17) was a
+  `NameError` on an ordinary invocation, and a handler broad enough to
+  catch that would have reported a defect in this client as a problem
+  with the server.
+* `GroupCatchExceptionsTestCase.test_every_api_exception_subclass_is_caught`
+  is the other half: it walks `apiclient` for `APIException`
+  subclasses and fails if any of them has no handler. Between the two,
+  a new exception class cannot reach a user as a traceback by being
+  forgotten, and a defect cannot stop producing one.
 
 ## Tests that fail when the code grows
 

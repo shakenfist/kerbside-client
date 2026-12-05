@@ -79,6 +79,23 @@ it there made every command need a reachable Kerbside -- including
 `version`, which asks the client nothing. A new command reads the
 client with `_client(ctx)` and never `ctx.obj['CLIENT']`.
 
+## Every expected failure is one of our exceptions
+
+A traceback out of `kerbside-client` means a defect in
+`kerbside-client`. Two conventions keep it that way, and both are
+enforced by tests that will tell you off by name:
+
+* `apiclient` raises its own exception for everything -- a status code,
+  a transport failure (`APIUnreachableException`), a body that will not
+  parse (`InvalidException`). Never let a `requests` or `json`
+  exception out of the module, and read a response body with
+  `Client._request_json()` rather than calling `.json()` yourself.
+* `main.GroupCatchExceptions` catches those by name and must not catch
+  `Exception`. A new exception class needs a handler there; a
+  `NameError` must still produce a traceback. See
+  [docs/testing.md](docs/testing.md) for the two tests that hold both
+  halves of this line.
+
 ## Version handling
 
 The version is derived from git tags by `setuptools_scm` and written to

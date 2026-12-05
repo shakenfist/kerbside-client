@@ -146,6 +146,13 @@ These are the decisions the plan wants settled before step 1, and the
 reason this is a plan rather than a patch. Each has a recommendation;
 disagreeing with one changes only the step it names.
 
+**Settled on 2026-12-06**: Michael accepted all five recommendations as
+written, so the steps below were implemented against them. Where the
+implementation went beyond the letter of a recommendation it says so in
+the commit which did it -- there are two such places, the access token
+check in step 1 and the rewording of the `InvalidException` messages in
+step 2.
+
 ### 1. Where do transport errors become our exception?
 
 `requests.exceptions.RequestException` could be caught in
