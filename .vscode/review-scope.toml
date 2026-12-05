@@ -5,10 +5,11 @@
 # files.
 #
 # The Python client and its tests, the shell, YAML and JSON that
-# decide what CI runs and what dependency bumps are proposed, and the
+# decide what CI runs and what dependency bumps are proposed, the
 # packaging and tox configuration -- which decides what gets installed
 # alongside the client, and so is where a supply-chain change would
-# land -- plus the Markdown documentation.
+# land -- the test runner configuration that decides which tests are
+# discovered at all, plus the Markdown documentation.
 include = [
     '*.py',
     '*.sh',
@@ -17,6 +18,7 @@ include = [
     '*.yaml',
     '*.json',
     '*.cfg',
+    '*.conf',
     '*.ini',
     '*.toml',
 ]
