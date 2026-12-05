@@ -5,12 +5,17 @@ project. Refer to https://github.com/shakenfist/kerbside for further details.
 
 ## Installation
 
-```
-pip install kerbside-client
+Nothing has been released yet, so install from a git checkout:
+
+```bash
+pip install git+https://github.com/shakenfist/kerbside-client@develop
 ```
 
 The package installs a `kerbside-client` command. It needs the URL of a
-Kerbside API server, which the server's own documentation covers.
+Kerbside API server, given as `--apiurl` or in `KERBSIDE_API_URL`, and
+credentials in the `OS_USERNAME` and `OS_PASSWORD` environment
+variables. What values to use is covered by the server's own
+documentation.
 
 ## Documentation
 

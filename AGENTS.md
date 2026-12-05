@@ -145,6 +145,8 @@ session and so costs context on every task whether or not the task
 touches the subject.
 
 Change this file only when a convention changes, and
-`ARCHITECTURE.md` only when the shape of the system does. `README.md`
-is a pitch: it links into `docs/` and points at the Kerbside
-repository for everything about the server.
+`ARCHITECTURE.md` only when the shape of the system does or a page is
+added to or removed from `docs/` -- that index is the one edit to it
+that is not about system shape. `README.md` is a pitch: it links into
+`docs/` and points at the Kerbside repository for everything about
+the server.

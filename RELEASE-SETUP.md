@@ -211,6 +211,14 @@ Verification can be done by anyone using `cosign` or `gitsign verify`.
    - Publishes to PyPI using OIDC (no tokens)
    - Creates a GitHub Release with the artifacts
 
+The first release is also when `README.md`'s installation section stops
+being true. Until then it documents the git-checkout install, because
+`kerbside-client` has never been uploaded and `pip install
+kerbside-client` would resolve to nothing -- or to whoever claims that
+name first. Change it to the PyPI command in the same pull request that
+prepares the first `v*` tag, since nothing in CI checks that claim
+against the release state.
+
 ### Running the workflow by hand
 
 The workflow also offers `workflow_dispatch`. A manual run skips
