@@ -164,10 +164,11 @@ Renovate instances over one repository race on branch creation.
 
 ## Documentation
 
-`docs/` holds the deep dives. There is one so far:
-[docs/testing.md](docs/testing.md), on how the unit tests are
-structured, what they mock, and how a known defect is marked so
-that fixing it cannot silently leave the marker behind.
+`docs/` holds the deep dives, and this section is the index of them.
+There is one so far: [docs/testing.md](docs/testing.md), on how the
+unit tests are structured, what they mock, and how a known defect is
+marked so that fixing it cannot silently leave the marker behind.
+`AGENTS.md` carries the convention for where a new page goes.
 
 ## Human review tracking
 
