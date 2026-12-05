@@ -52,6 +52,43 @@ class GroupCatchExceptions(click.Group):
             LOG.error('Internal Server Error: %s' % e.text)
             sys.exit(1)
 
+        except apiclient.UnconfiguredException as e:
+            LOG.error('Not configured: %s' % e)
+            sys.exit(1)
+
+        except apiclient.IncapableException as e:
+            # Nothing in this repository raises this: check_capability()
+            # returns a bool and no caller turns it into an exception.
+            # It is public, so an embedder may, and the walk in
+            # test_main.py requires a handler for every exception class
+            # apiclient defines -- a class with no handler is a
+            # traceback waiting for its first raise site.
+            LOG.error('Server is not capable: %s' % e)
+            sys.exit(1)
+
+        except apiclient.APIUnreachableException as e:
+            # Before the bare APIException below, which it subclasses.
+            # There is no status code to report and e.text is the
+            # transport error rather than a body, so it cannot use that
+            # handler's wording.
+            LOG.error('Cannot reach the API at %s: %s' % (e.url, e.text))
+            sys.exit(1)
+
+        except apiclient.InvalidException as e:
+            # The exception names the URL and quotes the start of what
+            # arrived, so there is nothing to add here.
+            LOG.error('Invalid response: %s' % e)
+            sys.exit(1)
+
+        except apiclient.APIException as e:
+            # Last, because every exception above is one of these. An
+            # unmapped status is by definition one we did not expect, so
+            # the body is printed whole as InternalServerError does
+            # rather than through error_text(): there is no reason to
+            # think a proxy's error page has an 'error' key to find.
+            LOG.error('API error %s: %s' % (e.status_code, e.text))
+            sys.exit(1)
+
 
 def error_text(json_text):
     try:
