@@ -290,7 +290,8 @@ has merged by then, rebase first and check anyway.
 
 - `IncapableException` is dead (question 5). It survives this change
   with a handler, so it is a one-line message rather than a traceback
-  the day something raises it, but nothing raises it. File an issue.
+  the day something raises it, but nothing raises it. Filed as issue
+  [#48](https://github.com/shakenfist/kerbside-client/issues/48).
 - The two callers which index a decoded body check its shape; the
   endpoint payloads do not. A Kerbside which answers `/console` with
   an array of strings rather than of objects is still a traceback in
