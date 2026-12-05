@@ -135,10 +135,18 @@ fails if they disagree. Both come from the supported platform table in
   policy deciding which files get reviewed, and a change to it needs
   the same review as a change to code.
 
-## Documentation
+## Where new documentation goes
 
-`docs/` holds the deep dives -- [docs/testing.md](docs/testing.md) so
-far. `README.md` is a pitch and points at the Kerbside repository for
-everything about the server. New documentation goes in `docs/`, with a
-summary and a link left behind here, not another section in this file,
-which is loaded into every session.
+In `docs/`, as a page of its own -- `docs/testing.md` is the one page
+there now. `ARCHITECTURE.md` says what each page covers and is the
+place to add the summary and link that point at a new one; do not add
+another section to this file instead, because it is loaded into every
+session and so costs context on every task whether or not the task
+touches the subject.
+
+Change this file only when a convention changes, and
+`ARCHITECTURE.md` only when the shape of the system does or a page is
+added to or removed from `docs/` -- that index is the one edit to it
+that is not about system shape. `README.md` is a pitch: it links into
+`docs/` and points at the Kerbside repository for everything about
+the server.

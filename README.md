@@ -2,3 +2,23 @@
 
 This repository is the command line and REST API client for the Kerbside
 project. Refer to https://github.com/shakenfist/kerbside for further details.
+
+## Installation
+
+Nothing has been released yet, so install from a git checkout:
+
+```bash
+pip install git+https://github.com/shakenfist/kerbside-client@develop
+```
+
+The package installs a `kerbside-client` command. It needs the URL of a
+Kerbside API server, given as `--apiurl` or in `KERBSIDE_API_URL`, and
+credentials in the `OS_USERNAME` and `OS_PASSWORD` environment
+variables. What values to use is covered by the server's own
+documentation.
+
+## Documentation
+
+* [Testing](https://github.com/shakenfist/kerbside-client/blob/develop/docs/testing.md)
+  -- how the unit tests are structured, what they mock, and how a known
+  defect is marked.

@@ -5,10 +5,19 @@
 # files.
 #
 # The Python client and its tests, the shell, YAML and JSON that
-# decide what CI runs and what dependency bumps are proposed, and the
+# decide what CI runs and what dependency bumps are proposed, the
 # packaging and tox configuration -- which decides what gets installed
 # alongside the client, and so is where a supply-chain change would
-# land -- plus the Markdown documentation.
+# land -- the test runner configuration that decides which tests are
+# discovered at all, plus the Markdown documentation.
+#
+# The configuration patterns match by extension rather than by
+# filename, so any '*.conf', '*.ini' or '*.cfg' file anywhere is in
+# scope by default and joins the review queue as soon as it appears.
+# Today that is '.stestr.conf' and 'tox.ini'. One that should not be
+# reviewed goes in the exclude list below, where leaving it out
+# becomes a decision somebody made rather than a pattern nobody
+# wrote.
 include = [
     '*.py',
     '*.sh',
@@ -17,6 +26,7 @@ include = [
     '*.yaml',
     '*.json',
     '*.cfg',
+    '*.conf',
     '*.ini',
     '*.toml',
 ]
