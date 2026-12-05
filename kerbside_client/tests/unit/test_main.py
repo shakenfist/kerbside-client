@@ -162,32 +162,86 @@ class GroupCatchExceptionsTestCase(base.MainStateTestCase):
         self.assertEqual(1, code)
         self.assertEqual(['Internal Server Error: Traceback...'], messages)
 
-    def test_an_unmapped_api_error_is_not_caught(self):
-        # Documenting a gap rather than endorsing it. The group catches
-        # the five subclasses by name, so a bare APIException -- which
-        # is what a 502 or 503 from a proxy in front of the API becomes
-        # -- reaches the user as a traceback instead of a message.
+    def test_an_unmapped_api_error(self):
+        # A 502 or 503 from a proxy in front of the API. The body is
+        # printed whole rather than through error_text(), because an
+        # unmapped status is one we did not expect and a proxy's error
+        # page has no 'error' key to extract.
+        code, messages = self._run(apiclient.APIException(
+            'API request failed', 'GET', '/source', 503,
+            json.dumps({'error': 'unavailable'})))
+        self.assertEqual(1, code)
+        self.assertEqual(
+            ['API error 503: {"error": "unavailable"}'], messages)
+
+    def test_unconfigured(self):
+        code, messages = self._run(
+            apiclient.UnconfiguredException('no server'))
+        self.assertEqual(1, code)
+        self.assertEqual(['Not configured: no server'], messages)
+
+    def test_unreachable(self):
+        # status_code is None on this one, so it must not reach the bare
+        # APIException handler and render as "API error None".
+        code, messages = self._run(apiclient.APIUnreachableException(
+            'API unreachable', 'GET', 'http://kerbside/api', None,
+            'Connection refused'))
+        self.assertEqual(1, code)
+        self.assertEqual(
+            ['Cannot reach the API at http://kerbside/api: Connection refused'],
+            messages)
+
+    def test_invalid_response(self):
+        code, messages = self._run(apiclient.InvalidException(
+            'http://kerbside/api did not return JSON: <html>'))
+        self.assertEqual(1, code)
+        self.assertEqual(
+            ['Invalid response: http://kerbside/api did not return JSON: <html>'],
+            messages)
+
+    def test_a_programming_error_still_raises(self):
+        # The boundary this class draws is "the server or the invocation
+        # was wrong", not "something went wrong". A NameError in a
+        # command is a defect in this client and has to keep printing a
+        # traceback -- issue #17 was exactly that, and a blanket
+        # "except Exception" here would have hidden it behind a message
+        # about the server.
         @click.group(cls=main.GroupCatchExceptions)
         def group():
             pass
 
         @group.command(name='boom')
         def boom():
-            raise apiclient.APIException(
-                'API request failed', 'GET', '/source', 503, 'unavailable')
+            raise NameError("name 'output' is not defined")
 
-        self.assertRaises(apiclient.APIException, group, ['boom'])
+        self.assertRaises(NameError, group, ['boom'])
 
-    def test_unconfigured_is_not_caught_either(self):
-        @click.group(cls=main.GroupCatchExceptions)
-        def group():
-            pass
+    def test_every_api_exception_subclass_is_caught(self):
+        # A new APIException subclass added to apiclient without a
+        # handler fails here rather than reaching a user as a traceback.
+        subclasses = [
+            value for value in vars(apiclient).values()
+            if isinstance(value, type)
+            and issubclass(value, apiclient.APIException)]
+        self.assertIn(apiclient.APIException, subclasses)
 
-        @group.command(name='boom')
-        def boom():
-            raise apiclient.UnconfiguredException('no server')
+        for subclass in subclasses:
+            code, messages = self._run(subclass(
+                'API request failed', 'GET', '/source', 503, 'body'))
+            self.assertEqual(1, code, '%s was not caught' % subclass.__name__)
+            self.assertEqual(1, len(messages),
+                             '%s logged %d messages' % (subclass.__name__,
+                                                        len(messages)))
 
-        self.assertRaises(apiclient.UnconfiguredException, group, ['boom'])
+    def test_the_exceptions_which_are_not_api_exceptions_are_caught(self):
+        # The two which are plain Exceptions, for the same reason:
+        # neither has a status code, and both are ordinary deployment
+        # failures rather than defects.
+        for exception in (apiclient.UnconfiguredException('no server'),
+                          apiclient.InvalidException('not json')):
+            code, messages = self._run(exception)
+            self.assertEqual(1, code)
+            self.assertEqual(1, len(messages))
 
 
 class CommandTestCase(base.MainStateTestCase):

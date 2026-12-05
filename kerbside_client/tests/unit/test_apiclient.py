@@ -370,13 +370,13 @@ class AuthenticateTestCase(ClientTestCase):
         e = self.assertRaises(
             apiclient.InvalidException, self.client._authenticate)
         self.assertIn(BASE_URL + '/auth', str(e))
-        self.assertIn('carried no access token', str(e))
+        self.assertIn('returned no access token', str(e))
 
     def test_a_200_which_is_not_json_raises_invalid(self):
         self.request(base.FakeResponse(text='<html>login here</html>'))
         e = self.assertRaises(
             apiclient.InvalidException, self.client._authenticate)
-        self.assertIn('was not JSON', str(e))
+        self.assertIn('did not return JSON', str(e))
 
 
 class RequestUrlTestCase(ClientTestCase):

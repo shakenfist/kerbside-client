@@ -108,7 +108,7 @@ def response_json(r, url):
         return r.json()
     except ValueError as e:
         raise InvalidException(
-            'Response from %s was not JSON: %s' % (url, body_excerpt(r.text))) from e
+            '%s did not return JSON: %s' % (url, body_excerpt(r.text))) from e
 
 
 class Client(object):
@@ -230,7 +230,7 @@ class Client(object):
         body = response_json(r, auth_url)
         if 'access_token' not in body:
             raise InvalidException(
-                'Response from %s carried no access token: %s'
+                '%s returned no access token: %s'
                 % (auth_url, body_excerpt(r.text)))
         return 'Bearer %s' % body['access_token']
 
