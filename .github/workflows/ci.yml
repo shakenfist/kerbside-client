@@ -59,10 +59,71 @@ permissions:
   contents: read
 
 jobs:
+  # Detect review-only pull requests -- REVIEWS.md and the .vscode
+  # weaudit files, nothing else -- so the job below can skip them.
+  # Nothing `check` runs reads those files, and the source size ratchet,
+  # the one hook in there whose verdict turns on files the pull request
+  # did not touch, counts files by extension: neither .md nor .json is
+  # in its SOURCE_EXTENSIONS or its comment-pass map. So running it
+  # there can only hand a review session a failure it did not cause,
+  # which shakenfist/ryll#921 is the worked example of.
+  #
+  # Not .vscode/review-scope.toml, deliberately: it decides which files
+  # are reviewed at all, so narrowing it is policy and gets lint and the
+  # reviewer like any change, as the fleet's review-scope-ci audit
+  # requires. And nothing here skips a secret scan -- gitleaks lives in
+  # secret-scan.yml, which carries no path filter, so it goes on reading
+  # the review notes, which are prose, where such a thing would land.
+  #
+  # No checkout: dorny/paths-filter reads the changed files from the
+  # API, so a fork's content never reaches the persistent static pool
+  # and the job needs only pull-requests: read.
+  check_paths:
+    name: "Check paths"
+    runs-on: [self-hosted, static]
+    timeout-minutes: 10
+    permissions:
+      pull-requests: read
+    outputs:
+      non_review_changed: ${{ steps.filter.outputs.non_review || 'true' }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
+        id: filter
+        # pull_request only, deliberately. On merge_group, push and
+        # workflow_dispatch the step is skipped and the output falls
+        # back to 'true', so `check` always runs there. That keeps the
+        # merge tier measuring the tree that is about to land -- which
+        # is how a pull request whose base moved under it is caught --
+        # and leaves "Can merge", the gate release.yml counts, able to
+        # go on requiring success rather than accepting a skip.
+        if: github.event_name == 'pull_request'
+        with:
+          # The default quantifier is 'some', under which the bare '**'
+          # already matches and every '!' exclusion is a no-op. 'every'
+          # is what makes the exclusions work -- and why the filter is
+          # spelled as "something outside the review paths changed"
+          # rather than "only review paths changed": no file is both
+          # REVIEWS.md and a weaudit file, so a positive key listing
+          # them would match nothing and `check` would never run.
+          predicate-quantifier: 'every'
+          filters: |
+            non_review:
+              - '**'
+              - '!REVIEWS.md'
+              - '!.vscode/*.weaudit'
+              - '!.vscode/*.weaudit-shas.json'
+
   check:
     name: Lint and unit tests
     runs-on: [self-hosted, static]
     timeout-minutes: 15
+    needs: [check_paths]
+    # !cancelled() rather than bare conditions: without it a
+    # check_paths that failed would skip this job, and "Can enqueue"
+    # below reads a skip as success.
+    if: >-
+      !cancelled()
+      && needs.check_paths.outputs.non_review_changed != 'false'
     # The key differs by event, because github.ref is the right key on
     # only one of the three that matter:
     #
@@ -193,13 +254,23 @@ jobs:
   # https://boinkor.net/2023/11/neat-github-actions-patterns-for-github-merge-queues/
   # "Can enqueue" reports on pull requests and "Can merge" on merge
   # queue entries; each is skipped, which GitHub treats as success, on
-  # the other event. Both require every need to succeed, because the check
-  # job is never skipped on either event. The automated reviewer is advisory
-  # and deliberately not in needs: it must not be able to block a merge
-  # on an API hiccup.
+  # the other event. The automated reviewer is advisory and
+  # deliberately not in needs: it must not be able to block a merge on
+  # an API hiccup.
+  #
+  # The two differ in what they make of a skipped need, because `check`
+  # can skip on one event and not the other. On a pull request
+  # check_paths can skip it, so "Can enqueue" counts a skip as success.
+  # On a merge group the filter step never runs, so `check` always
+  # does, and "Can merge" -- the run release.yml's CI gate counts --
+  # goes on requiring success outright. Keep it that way: a review-only
+  # entry still pays a few seconds of a static runner on the queue, and
+  # what that buys is that no commit reaches a release on the strength
+  # of a skipped job.
   can-enqueue:
     name: "Can enqueue"
     needs:
+      - check_paths
       - check
     # always(), not !cancelled(): if the run is cancelled as a
     # whole, this must still run and fail on the cancelled needs.
@@ -215,7 +286,7 @@ jobs:
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
         run: |
-          echo "ALL_SUCCESS=$(echo "${NEEDS_JSON}" | jq 'to_entries | map(.value.result == "success") | all')" >> "${GITHUB_ENV}"
+          echo "ALL_SUCCESS=$(echo "${NEEDS_JSON}" | jq 'to_entries | map([.value.result == "success", .value.result == "skipped"] | any) | all')" >> "${GITHUB_ENV}"
       - name: Check outcomes
         run: |
           [ "${ALL_SUCCESS}" == true ]
@@ -223,6 +294,7 @@ jobs:
   can-merge:
     name: "Can merge"
     needs:
+      - check_paths
       - check
     # always(), not !cancelled(): if the run is cancelled as a
     # whole, this must still run and fail on the cancelled needs.
