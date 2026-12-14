@@ -24,4 +24,4 @@ for how this works, including how to verify the attestations.
 | .github/workflows/prune-reviews.yml | mikal | 2026-11-25 | e26503ce741b | development@ba5b12a0ff28 |
 | tools/ci-prune-reviews.sh | mikal | 2026-11-01 | 3c00a9489c0b | development@d8055a5e1696 |
 | tools/review-tracking.sh | mikal | 2026-10-28 | fcadd30b9cea | development@94b8a1385ce1 |
-| tools/source-size-ratchet.py | mikal | 2026-11-17 | f07378a356f3 | development@eb964fc3f69b |
+| tools/source-size-ratchet.py | mikal | 2026-12-11 | 9418050c80fc | development@0935cbc7834c |
