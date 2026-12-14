@@ -41,7 +41,12 @@ so that file holds only its header. Taking a file over the line means
 adding its entry by hand and saying in the pull request why it should
 grow rather than split -- that one-line diff is the whole mechanism.
 Shrinking needs nothing; `tools/source-size-ratchet.py --update`
-tightens the baseline when you want it tightened. Never edit
+tightens the baseline when you want it tightened. The same tool has a
+second, comment-block ratchet, enforced only where
+`tools/comment-block-baseline` exists. This repository has none, so
+every run prints a "comment blocks are not enforced here" note: that is
+expected, not a failure. `--report` lists the blocks and `--init <name>`
+writes a baseline, should we ever opt in. Never edit
 `tools/source-size-ratchet.py` itself: it is a byte-for-byte copy of
 `templates/source-size-ratchet/` in shakenfist/development, changed
 there and re-synced, so that one review of the template is a review of
