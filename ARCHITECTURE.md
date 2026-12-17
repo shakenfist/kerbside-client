@@ -152,6 +152,12 @@ time. There are no tags yet, so a build from this tree produces a
 `0.1.devN` version and `get_user_agent()` reports "unreleased
 development version" when run from a checkout that was never built.
 
+`setuptools_scm` also offers every git-tracked file to the sdist, so
+`MANIFEST.in` prunes `docs/plans/`: the plans are working history,
+kept in git, and nobody installing a release needs them. The wheel
+carries only the import package, and `[tool.setuptools]` in
+`pyproject.toml` keeps the tests out of it.
+
 Releases use the fleet's release automation, copied from
 `templates/release-automation/` in shakenfist/development. Pushing a
 `v*` tag runs `release.yml`: a gate that fails unless `ci.yml`
