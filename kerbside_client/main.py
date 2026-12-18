@@ -19,11 +19,14 @@ logging.basicConfig(level=logging.INFO)
 logging.getLogger(__name__).propagate = False
 CLIENT = None
 
-# What a session's channel derived columns say when it has no channels.
-# It is this in the --simple output as well as the pretty table, so a
-# script reading that format has to tolerate it in the created column
-# rather than assuming an epoch. See _session_columns().
-NO_CHANNELS = '-'
+# What a session's derived columns say when the server could not fill
+# them: the three taken from a channel when it has none, and the three
+# naming its console when the server no longer knows which console that
+# is. It is this in the --simple output as well as the pretty table, so
+# a script reading that format has to tolerate it in the created column
+# rather than assuming an epoch. See _session_columns() and
+# _session_console().
+UNKNOWN = '-'
 
 
 class GroupCatchExceptions(click.Group):
@@ -449,7 +452,7 @@ def _session_columns(session, format_created):
     An empty channels list is a real, if brief, state -- a session torn
     down between the server building its response and this printing it
     -- so such a session gets a row with these three columns reading
-    NO_CHANNELS ('-') rather than taking the whole listing down with
+    UNKNOWN ('-') rather than taking the whole listing down with
     it. That sentinel appears in the --simple output too, so a script
     reading the created column there cannot assume an epoch.
 
@@ -465,11 +468,37 @@ def _session_columns(session, format_created):
     """
     channels = session['channels']
     if not channels:
-        return (NO_CHANNELS, NO_CHANNELS, NO_CHANNELS)
+        return (UNKNOWN, UNKNOWN, UNKNOWN)
 
     chan = min(channels, key=lambda c: c['created'])
     return (chan['session_id'], format_created(chan['created']),
             chan['client_ip'])
+
+
+def _session_console(session):
+    """The columns of a session's row which name the console it is for.
+
+    The server builds a session from the console token that minted it
+    and then attaches the channels, so a session whose token has gone
+    while its channels have not arrives as a channels list and nothing
+    else -- no source, no name, no uuid. Kerbside's own
+    reap_expired_tokens() refuses to reap a token while the session has
+    channels open, saying it would otherwise "lose the mapping between
+    a session id and the console it is for", but remove_session() has
+    no such check and is what the terminate routes call. So the window
+    is the gap between terminating a session and the proxy tearing the
+    relay down.
+
+    Indexing those three took the whole listing down on one such
+    session rather than losing its row, which is the same fault, and
+    the same fix, as the empty channels list in _session_columns()
+    above: report what is known and mark the rest UNKNOWN. A session
+    the server cannot name is still worth a row -- its channels say
+    where it is connected from, which is what an operator looking at
+    this listing is usually after.
+    """
+    return tuple(session.get(field, UNKNOWN)
+                 for field in ('source', 'name', 'uuid'))
 
 
 @session.command(name='list', help='List all active proxy sessions')
@@ -483,21 +512,21 @@ def list_sessions(ctx):
     if ctx.obj['OUTPUT'] == 'simple':
         print('source,name,console uuid,session id,created,client ip')
         for s in sessions:
+            (source, name, uuid) = _session_console(sessions[s])
             (session_id, created, client_ip) = _session_columns(
                 sessions[s], str)
             print('%s,%s,%s,%s,%s,%s'
-                  % (sessions[s]['source'], sessions[s]['name'],
-                     sessions[s]['uuid'], session_id, created, client_ip))
+                  % (source, name, uuid, session_id, created, client_ip))
         return
 
     x = PrettyTable()
     x.field_names = ['source', 'name', 'console uuid', 'session id', 'created',
                      'client ip']
     for s in sessions:
+        (source, name, uuid) = _session_console(sessions[s])
         (session_id, created, client_ip) = _session_columns(
             sessions[s], datetime.datetime.fromtimestamp)
-        x.add_row([sessions[s]['source'], sessions[s]['name'],
-                   sessions[s]['uuid'], session_id, created, client_ip])
+        x.add_row([source, name, uuid, session_id, created, client_ip])
     print(x)
 
 

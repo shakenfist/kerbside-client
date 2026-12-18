@@ -126,9 +126,19 @@ command implements all three, and a new one is expected to.
 
 `--simple` is for scripts but is not a typed format: a column the
 server could not fill reads `-`, not an empty field. `session list`
-does that for the three columns taken from a session's channels when
-it has none, so a consumer parsing `created` as an epoch has to
-tolerate it.
+does that for either half of a row -- the three columns taken from one
+of a session's channels when it has none, and the three naming its
+console when the server no longer knows which console that is -- so a
+consumer parsing `created` as an epoch has to tolerate it, and a row
+can arrive with every column but the session id unfilled.
+
+Both halves are states a live Kerbside reaches rather than defensive
+padding. A session is torn down between the server building its
+response and the client printing it; and the server builds a session
+from the console token which minted it, so terminating a session
+removes that token while the proxy is still tearing the relay down.
+Either way the listing reports what is known and marks the rest,
+because one such session used to take the whole listing down with it.
 
 ## Supported platforms
 

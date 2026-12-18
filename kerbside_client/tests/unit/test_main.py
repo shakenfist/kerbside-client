@@ -799,6 +799,57 @@ class SessionCommandTestCase(CommandTestCase):
         self.assertIn('desktop-2', output)
         self.assertIn('10.1.1.1', output)
 
+    def test_list_with_no_console(self):
+        # #58: the server builds a session from the console token which
+        # minted it and then attaches the channels, so a session whose
+        # token has gone while its channels have not arrives as a
+        # channels list and nothing else. Indexing source, name and
+        # uuid took the whole listing down on one such session, which
+        # is the same fault as the empty channels list above, one level
+        # up in the dict that holds that list.
+        self.client.get_sessions.return_value = {
+            'sess1': {'channels': [CHANNEL]}}
+
+        output = self.run_ok(main.list_sessions)
+        # The row is still printed, from the channel, which is what an
+        # operator looking at this listing is usually after.
+        self.assertIn('10.1.1.1', output)
+        self.assertIn('sess1', output)
+        self.assertIn(WHEN_LOCAL, output)
+
+    def test_list_with_no_console_does_not_hide_the_others(self):
+        self.client.get_sessions.return_value = {
+            'sess1': {'channels': [CHANNEL]},
+            'sess2': dict(SESSIONS['sess1'], name='desktop-2'),
+        }
+
+        output = self.run_ok(main.list_sessions)
+        self.assertIn('desktop-2', output)
+        self.assertIn('ovirt-prod', output)
+
+    def test_list_with_no_console_simple(self):
+        # The simple branch had the identical shape and the identical
+        # bug, as it did for #31.
+        self.client.get_sessions.return_value = {
+            'sess1': {'channels': [CHANNEL]}}
+
+        output = self.run_ok(main.list_sessions, output='simple')
+        lines = output.strip().split('\n')
+        self.assertEqual(
+            '%s,%s,%s,sess1,%s,10.1.1.1'
+            % (main.UNKNOWN, main.UNKNOWN, main.UNKNOWN, WHEN),
+            lines[1])
+
+    def test_list_with_neither_console_nor_channels(self):
+        # Both halves of a row unknown at once. Nothing says the two
+        # windows cannot overlap, and each guard is written as though
+        # the other is not there.
+        self.client.get_sessions.return_value = {'sess1': {'channels': []}}
+
+        output = self.run_ok(main.list_sessions, output='simple')
+        lines = output.strip().split('\n')
+        self.assertEqual(','.join([main.UNKNOWN] * 6), lines[1])
+
     def test_list_with_no_channels_simple(self):
         # The simple branch had the identical shape and the identical
         # bug, and it also seeded the minimum with time.time() where
@@ -812,7 +863,7 @@ class SessionCommandTestCase(CommandTestCase):
         lines = output.strip().split('\n')
         self.assertEqual(
             'ovirt-prod,desktop-1,c0ffee,%s,%s,%s'
-            % (main.NO_CHANNELS, main.NO_CHANNELS, main.NO_CHANNELS),
+            % (main.UNKNOWN, main.UNKNOWN, main.UNKNOWN),
             lines[1])
 
     def test_show_pretty(self):
