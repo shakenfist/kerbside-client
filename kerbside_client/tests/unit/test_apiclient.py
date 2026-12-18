@@ -269,6 +269,16 @@ class StatusCodeTestCase(ClientTestCase):
              500: apiclient.InternalServerError},
             apiclient.STATUS_CODES_TO_ERRORS)
 
+    def test_str_is_the_message_not_the_argument_tuple(self):
+        # #57: without super().__init__(message), args keeps all five
+        # constructor arguments and str() renders them as a tuple.
+        classes = [apiclient.APIException] + list(
+            apiclient.STATUS_CODES_TO_ERRORS.values())
+        for cls in classes:
+            e = cls('API request failed', 'GET', '/source', 503, 'body')
+            self.assertEqual('API request failed', str(e), cls.__name__)
+            self.assertEqual(('API request failed',), e.args, cls.__name__)
+
     def test_every_mapped_exception_is_an_apiexception(self):
         # main.GroupCatchExceptions catches these by name, so each one
         # has to carry the .text attribute APIException defines.
@@ -563,7 +573,7 @@ class EndpointTestCase(ClientTestCase):
     # commands it was testing had been answered 405 by every Kerbside
     # since v0.5.0. A row is an expectation, and an expectation copied
     # from the code it tests asserts nothing.
-    TERMINATE_ENDPOINTS = [
+    NON_GET_ENDPOINTS = [
         ('console_terminate', ('ovirt', 'uuid1')),
         ('session_terminate', ('sess1',)),
     ]
@@ -585,17 +595,20 @@ class EndpointTestCase(ClientTestCase):
                 (method, BASE_URL + url), r.call_args[0],
                 'wrong request from %s' % name)
 
-    def test_the_terminate_endpoints_post(self):
+    def test_no_endpoint_is_non_get_without_a_row_here(self):
+        # A new non-GET endpoint needs a row in NON_GET_ENDPOINTS.
         self.assertEqual(
             {row[0] for row in self.ENDPOINTS if row[2] != 'GET'},
-            {name for name, _ in self.TERMINATE_ENDPOINTS})
+            {name for name, _ in self.NON_GET_ENDPOINTS})
+
+    def test_the_terminate_endpoints_post(self):
         # Kerbside moved both terminate routes off GET so that
         # flask-jwt-extended's cookie CSRF check would cover them, and
         # answers a GET with 405 -- it has a test per route asserting
         # that, and kerbside's docs/development.md states it under
         # "Destructive actions". A GET here is not a cosmetic
         # difference: it is a command which cannot work.
-        for name, args in self.TERMINATE_ENDPOINTS:
+        for name, args in self.NON_GET_ENDPOINTS:
             r = self.request(base.FakeResponse(body={'result': 'ok'}))
             getattr(self.client, name)(*args)
             self.assertEqual(
@@ -608,7 +621,7 @@ class EndpointTestCase(ClientTestCase):
         # is what its own test_bearer_post_needs_no_csrf_header sends.
         # A body would also bring a Content-Type with it, from
         # _actual_request_url, for the server to make nothing of.
-        for name, args in self.TERMINATE_ENDPOINTS:
+        for name, args in self.NON_GET_ENDPOINTS:
             r = self.request(base.FakeResponse(body={'result': 'ok'}))
             getattr(self.client, name)(*args)
             self.assertIsNone(r.call_args[1]['data'], name)

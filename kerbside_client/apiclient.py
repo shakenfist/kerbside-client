@@ -126,8 +126,8 @@ def _response_json(r, url, quote_body=True):
     authentication response: see _authenticate().
 
     What the body decodes *to* is not checked here, because a JSON
-    array is a legitimate response from this API -- /source, /console
-    and /session all return one. A caller that needs an object says so
+    array is a legitimate response from this API -- /source and /console
+    return one, and /session an object keyed by session id. A caller that needs an object says so
     itself, which is why the two that index into the body check it.
     """
     try:

@@ -265,13 +265,10 @@ class GroupCatchExceptionsTestCase(base.MainStateTestCase):
                              '%s logged %d messages' % (cls.__name__,
                                                         len(messages)))
 
-            # ...and the message is for a person. APIException never
-            # passes its message to Exception, so args keeps all five
-            # constructor arguments and str() on one is their tuple; a
-            # handler formatting % e prints that, method and URL and
-            # all, where the server's reason belongs. #57 was the one
-            # handler which did, and this is the assertion that would
-            # have caught it in any of them.
+            # ...and the message is for a person: a handler must report
+            # the server's reason, not the exception (#57 printed the
+            # method and URL). APIException.__init__ now passes its
+            # message to Exception, so this holds either way.
             if issubclass(cls, apiclient.APIException):
                 self.assertNotIn(
                     str(instance), messages[0],
@@ -856,8 +853,10 @@ class SessionCommandTestCase(CommandTestCase):
         self.client.get_sessions.return_value = {
             'sess1': {'source': None, 'name': '', 'uuid': 'c0ffee'}}
         output = self.run_ok(main.list_sessions, output='simple')
+        # Falsy-but-present console fields, and no 'channels' key at all.
         self.assertEqual(
-            '%s,%s,c0ffee,sess1,%s,%s' % ((main.UNKNOWN,) * 4),
+            '%s,%s,c0ffee,sess1,%s,%s'
+            % (main.UNKNOWN, main.UNKNOWN, main.UNKNOWN, main.UNKNOWN),
             output.strip().split('\n')[1])
 
     def test_list_with_no_channels_simple(self):
@@ -912,15 +911,20 @@ class SessionCommandTestCase(CommandTestCase):
         self.assertIn('display,', lines[2])
 
     def test_show_a_session_with_no_channels(self):
-        self.client.get_sessions.return_value = {
-            'sess1': dict(SESSIONS['sess1'], channels=[])}
-
         # The headings and an empty table, not a crash: an empty
-        # channels list is a real state the server can report.
-        output = self.run_ok(main.show_session, ['sess1'], output='simple')
-        self.assertEqual(
-            'channel type,client ip,client port,created,node,pid',
-            output.strip())
+        # channels list, or no 'channels' key at all, is a real state
+        # the server can report.
+        for session in (
+                dict(SESSIONS['sess1'], channels=[]),
+                {'source': 'ovirt-prod', 'name': 'desktop-1',
+                 'uuid': 'c0ffee'}):
+            self.client.get_sessions.return_value = {'sess1': session}
+            output = self.run_ok(
+                main.show_session, ['sess1'], output='simple')
+            self.assertEqual(
+                'channel type,client ip,client port,created,node,pid',
+                output.strip())
+            self.run_ok(main.show_session, ['sess1'])
 
     def test_show_json_works(self):
         output = self.run_ok(main.show_session, ['sess1'], output='json')

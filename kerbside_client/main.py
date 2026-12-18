@@ -448,9 +448,10 @@ def _session_columns(session_id, session, format_created):
     down between the server building its response and this printing it
     -- so such a session gets a row with these three columns reading
     UNKNOWN ('-') rather than taking the whole listing down with
-    it. The session id is the exception: the listing is keyed by it, so
-    session_id is passed in and always filled. That sentinel appears in the --simple output too, so a script
-    reading the created column there cannot assume an epoch.
+    it. That sentinel appears in the --simple output too, so a script
+    reading the created column there cannot assume an epoch. The
+    session id column is filled either way: from the channel when there
+    is one, otherwise from session_id, the key the listing is keyed by.
 
     Channels that share the earliest timestamp are a tie min() breaks
     by list order, which is the order the server sent. Any of them

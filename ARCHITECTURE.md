@@ -77,8 +77,9 @@ the client in their own program gets it without importing the CLI.
    report. Every endpoint that decodes JSON goes through
    `Client._request_json()`, which is what guarantees none of them
    reaches `json.loads()` unguarded. The shape of a decoded body is
-   not checked there, because `/source`, `/console` and `/session`
-   legitimately answer with a JSON array; the two places that index
+   not checked there, because `/source` and `/console` legitimately
+   answer with a JSON array and `/session` with an object keyed by
+   session id; the two places that index
    into a body -- the capability probe and `/auth` -- check it
    themselves.
 
@@ -130,8 +131,8 @@ does that for either half of a row -- the three columns taken from one
 of a session's channels when it has none, and the three naming its
 console when the server no longer knows which console that is -- so a
 consumer parsing `created` as an epoch has to tolerate it. The session
-id is never unfilled: the listing is keyed by it, so it is taken from
-the key rather than from a channel.
+id is never unfilled: it comes from the earliest channel, or from the
+listing's key when the session has none.
 
 Both halves are states a live Kerbside reaches rather than defensive
 padding. A session is torn down between the server building its
