@@ -36,7 +36,12 @@ class GroupCatchExceptions(click.Group):
             sys.exit(1)
 
         except apiclient.UnauthenticatedException as e:
-            LOG.error('Not authenticated: %s' % e)
+            # e.text, like its three neighbours, and not e.
+            # APIException does not pass its message to Exception, so
+            # its args keep all five constructor arguments and str()
+            # renders them as a tuple -- which is what this handler
+            # printed at every user who mistyped a password.
+            LOG.error('Not authenticated: %s' % error_text(e.text))
             sys.exit(1)
 
         except apiclient.UnauthorizedException as e:

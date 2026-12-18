@@ -134,11 +134,24 @@ class GroupCatchExceptionsTestCase(base.MainStateTestCase):
         self.assertEqual(['Malformed Request: bad name'], messages)
 
     def test_unauthenticated(self):
+        # The whole message, as every other status handler asserts.
+        # Checking only the prefix is what let this handler print the
+        # exception's argument tuple for as long as it did: the prefix
+        # was right and everything after it was a repr.
+        code, messages = self._run(apiclient.UnauthenticatedException(
+            'API unauthenticated', 'POST', '/auth', 401,
+            json.dumps({'error': 'invalid credentials'})))
+        self.assertEqual(1, code)
+        self.assertEqual(['Not authenticated: invalid credentials'], messages)
+
+    def test_unauthenticated_with_a_body_that_is_not_ours(self):
+        # error_text() hands back whatever it could not read as a JSON
+        # object with an 'error' key, which is what the three handlers
+        # beside this one do with a proxy's answer.
         code, messages = self._run(apiclient.UnauthenticatedException(
             'API unauthenticated', 'POST', '/auth', 401, 'denied'))
         self.assertEqual(1, code)
-        self.assertEqual(1, len(messages))
-        self.assertTrue(messages[0].startswith('Not authenticated: '))
+        self.assertEqual(['Not authenticated: denied'], messages)
 
     def test_unauthorized(self):
         code, messages = self._run(apiclient.UnauthorizedException(
@@ -251,6 +264,19 @@ class GroupCatchExceptionsTestCase(base.MainStateTestCase):
             self.assertEqual(1, len(messages),
                              '%s logged %d messages' % (cls.__name__,
                                                         len(messages)))
+
+            # ...and the message is for a person. APIException never
+            # passes its message to Exception, so args keeps all five
+            # constructor arguments and str() on one is their tuple; a
+            # handler formatting % e prints that, method and URL and
+            # all, where the server's reason belongs. #57 was the one
+            # handler which did, and this is the assertion that would
+            # have caught it in any of them.
+            if issubclass(cls, apiclient.APIException):
+                self.assertNotIn(
+                    str(instance), messages[0],
+                    '%s printed the exception argument tuple'
+                    % cls.__name__)
 
     def test_incapable(self):
         code, messages = self._run(

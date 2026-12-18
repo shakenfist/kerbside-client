@@ -152,6 +152,16 @@ does. Together they are the reason the fix for #45 is not simply
   exception class cannot reach a user as a traceback by being
   forgotten, and a defect cannot stop producing one.
 
+  That walk also asserts that each handler's message is fit for a
+  person to read: for an `APIException` subclass it must not contain
+  `str()` of the exception. `APIException.__init__` never passes its
+  message to `Exception`, so `args` keeps all five constructor
+  arguments and `str()` on one renders them as a tuple -- a handler
+  formatting `% e` prints the method and the URL where the server's
+  reason belongs, which is what issue
+  [#57](https://github.com/shakenfist/kerbside-client/issues/57) was.
+  A handler being present is not the same as it saying anything.
+
 ## Tests that fail when the code grows
 
 Two tests exist to notice new code rather than to check old code, and
