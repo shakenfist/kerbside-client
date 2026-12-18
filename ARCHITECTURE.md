@@ -98,7 +98,9 @@ hypervisor itself, `proxy` returns details for the Kerbside proxy.
 Both then go through `_vv_helper()`, which writes the file -- to
 `--output`, or to a temporary file it deletes afterwards -- and runs
 `--execute` (`remote-viewer` by default) against it with
-`shell=True`. `--execute none` writes the file and launches nothing.
+`shell=True`. The file carries a single use console token, so a
+regular file is created and chmodded `0600` on the descriptor; the mode
+is not forced on a device or pipe, which `--output` can also name. `--execute none` writes the file and launches nothing.
 
 This is the only place the client runs another program, and it is why
 `--output` and `--execute` are worth reading carefully before being
@@ -152,6 +154,12 @@ time. There are no tags yet, so a build from this tree produces a
 `0.1.devN` version and `get_user_agent()` reports "unreleased
 development version" when run from a checkout that was never built.
 
+`setuptools_scm` also offers every git-tracked file to the sdist, so
+`MANIFEST.in` prunes `docs/plans/`: the plans are working history,
+kept in git, and nobody installing a release needs them. The wheel
+carries only the import package, and `pyproject.toml` keeps the tests
+out of it.
+
 Releases use the fleet's release automation, copied from
 `templates/release-automation/` in shakenfist/development. Pushing a
 `v*` tag runs `release.yml`: a gate that fails unless `ci.yml`
@@ -204,6 +212,8 @@ Renovate instances over one repository race on branch creation.
 There is one so far: [docs/testing.md](docs/testing.md), on how the
 unit tests are structured, what they mock, and how a known defect is
 marked so that fixing it cannot silently leave the marker behind.
+`docs/plans/` also exists, but holds working history rather than deep
+dives, and is pruned from the sdist (see Packaging and distribution).
 `AGENTS.md` carries the convention for where a new page goes.
 
 ## Human review tracking

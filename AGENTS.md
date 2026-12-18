@@ -124,7 +124,8 @@ These live in GitHub rather than in the tree, and a change to the
 tree cannot fix any of them:
 
 * `RETEST_WORKFLOW` must be the repository variable `ci.yml`.
-  `pr-retest.yml` is copied verbatim from the fleet template and
+  `pr-retest.yml` (like everything in `SECURITY.md` outside its
+  per-repository markers) is copied verbatim from the fleet template and
   dispatches whatever that variable names, defaulting to
   `functional-tests.yml`, which does not exist here.
 * Fork pull requests must stay behind "require approval for all
@@ -132,6 +133,10 @@ tree cannot fix any of them:
   pull-request-controlled code on the shared, persistent `static`
   runner pool, and that setting is the only thing in front of it. If it
   is ever relaxed, those jobs move to the throwaway `vm` pool.
+* Private vulnerability reporting must stay enabled in Settings >
+  Advanced Security: `SECURITY.md` sends every reporter to the advisory
+  form, which does not exist without it. It is not in
+  `repository-settings.json`.
 * The release path in `RELEASE-SETUP.md`: the PyPI trusted publisher,
   the `release` environment, the `v*` tag ruleset, and the merge queue
   on `develop` requiring "Can enqueue" and "Can merge". The queue must
