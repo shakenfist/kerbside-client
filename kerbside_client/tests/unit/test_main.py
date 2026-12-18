@@ -857,8 +857,7 @@ class SessionCommandTestCase(CommandTestCase):
             'sess1': {'source': None, 'name': '', 'uuid': 'c0ffee'}}
         output = self.run_ok(main.list_sessions, output='simple')
         self.assertEqual(
-            '%s,%s,c0ffee,sess1,%s,%s' % ((main.UNKNOWN,) * 2
-                                           + (main.UNKNOWN,) * 2),
+            '%s,%s,c0ffee,sess1,%s,%s' % ((main.UNKNOWN,) * 4),
             output.strip().split('\n')[1])
 
     def test_list_with_no_channels_simple(self):
