@@ -113,8 +113,8 @@ The version is derived from git tags by `setuptools_scm` and written to
   read the version through; it left with `setup.py`.
 * A pushed `v*` tag is a release: `release.yml` builds, signs and
   publishes it to PyPI once a reviewer approves the `release`
-  environment. There are no tags yet. Do not push one until every step
-  of `RELEASE-SETUP.md` is done -- a release that fails at
+  environment. Do not push one until every step of
+  `RELEASE-SETUP.md` is done -- a release that fails at
   `publish-pypi` has already force-pushed a signed tag, and the only
   recovery is to burn that version.
 

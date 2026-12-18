@@ -30,11 +30,20 @@ class InvalidException(Exception):
 
 class APIException(Exception):
     def __init__(self, message, method, url, status_code, text):
+        super().__init__(message)
         self.message = message
         self.method = method
         self.url = url
         self.status_code = status_code
         self.text = text
+
+    def __reduce__(self):
+        # args holds only the message, so the default reconstruction
+        # would call the constructor with one argument. The instance
+        # dict restores anything the constructor did not set.
+        return (self.__class__, (self.message, self.method, self.url,
+                                 self.status_code, self.text),
+                self.__dict__)
 
 
 class RequestMalformedException(APIException):
@@ -125,9 +134,10 @@ def _response_json(r, url, quote_body=True):
     authentication response: see _authenticate().
 
     What the body decodes *to* is not checked here, because a JSON
-    array is a legitimate response from this API -- /source, /console
-    and /session all return one. A caller that needs an object says so
-    itself, which is why the two that index into the body check it.
+    array is a legitimate response from this API -- /source and /console
+    return one, and /session an object keyed by session id. A caller
+    that needs an object says so itself, which is why the two that
+    index into the body check it.
     """
     try:
         return r.json()
@@ -332,14 +342,22 @@ class Client(object):
         return r.text
 
     def console_terminate(self, source, uuid):
-        return self._request_json('GET', '/console/' + source + '/' + uuid +
+        # POST, like session_terminate() below, because that is what
+        # Kerbside accepts: both routes moved off GET so that
+        # flask-jwt-extended's cookie CSRF check would cover them, which
+        # it applies only to the methods in JWT_CSRF_METHODS. A GET is
+        # answered 405, and the server has a test per route asserting
+        # that. No CSRF token is needed here -- this client sends the
+        # JWT in an Authorization header rather than a cookie, and the
+        # double-submit check does not apply to a header.
+        return self._request_json('POST', '/console/' + source + '/' + uuid +
                                   '/terminate')
 
     def get_sessions(self):
         return self._request_json('GET', '/session')
 
     def session_terminate(self, session_id):
-        return self._request_json('GET', '/session/' + session_id + '/terminate')
+        return self._request_json('POST', '/session/' + session_id + '/terminate')
 
 
 VERSION_CACHE = None

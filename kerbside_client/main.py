@@ -19,11 +19,14 @@ logging.basicConfig(level=logging.INFO)
 logging.getLogger(__name__).propagate = False
 CLIENT = None
 
-# What a session's channel derived columns say when it has no channels.
-# It is this in the --simple output as well as the pretty table, so a
-# script reading that format has to tolerate it in the created column
-# rather than assuming an epoch. See _session_columns().
-NO_CHANNELS = '-'
+# What a session's derived columns say when the server could not fill
+# them: the three taken from a channel when it has none, and the three
+# naming its console when the server no longer knows which console that
+# is. It is this in the --simple output as well as the pretty table, so
+# a script reading that format has to tolerate it in the created column
+# rather than assuming an epoch. See _session_columns() and
+# _session_console().
+UNKNOWN = '-'
 
 
 class GroupCatchExceptions(click.Group):
@@ -36,7 +39,7 @@ class GroupCatchExceptions(click.Group):
             sys.exit(1)
 
         except apiclient.UnauthenticatedException as e:
-            LOG.error('Not authenticated: %s' % e)
+            LOG.error('Not authenticated: %s' % error_text(e.text))
             sys.exit(1)
 
         except apiclient.UnauthorizedException as e:
@@ -48,8 +51,8 @@ class GroupCatchExceptions(click.Group):
             sys.exit(1)
 
         except apiclient.InternalServerError as e:
-            # Print full error since server should not fail
-            LOG.error('Internal Server Error: %s' % e.text)
+            # Print the whole body since the server should not fail.
+            LOG.error('Internal Server Error: %s' % _printable(e.text))
             sys.exit(1)
 
         except apiclient.UnconfiguredException as e:
@@ -86,19 +89,44 @@ class GroupCatchExceptions(click.Group):
             # the body is printed whole as InternalServerError does
             # rather than through error_text(): there is no reason to
             # think a proxy's error page has an 'error' key to find.
-            LOG.error('API error %s: %s' % (e.status_code, e.text))
+            LOG.error('API error %s: %s' % (e.status_code, _printable(e.text)))
             sys.exit(1)
 
 
+MAX_ERROR_CHARS = 2000
+
+
+def _printable(text):
+    """Server-supplied text, bounded and made safe to print.
+
+    Anything not printable becomes '?' so an escape sequence cannot reach the
+    terminal. Newlines and tabs are kept because a server's error can
+    legitimately be multi-line. The slice comes first so a huge error page is
+    not walked character by character.
+    """
+    text = str(text)
+    suffix = ''
+    if len(text) > MAX_ERROR_CHARS:
+        text = text[:MAX_ERROR_CHARS]
+        suffix = '...'
+    return ''.join(
+        c if c.isprintable() or c in '\n\t' else '?' for c in text) + suffix
+
+
 def error_text(json_text):
+    """The server's 'error' message if the body has one, else the body, made printable."""
+    if json_text is None:
+        return None
+
+    text = json_text
     try:
         err = json.loads(json_text)
         if 'error' in err:
-            return err['error']
+            text = err['error']
     except Exception:
         pass
 
-    return json_text
+    return _printable(text)
 
 
 @click.group(cls=GroupCatchExceptions)
@@ -429,8 +457,8 @@ def session():
     pass
 
 
-def _session_columns(session, format_created):
-    """The columns of a session's row which come from one of its channels.
+def _session_columns(session_id, session, format_created):
+    """The columns of a session's row taken from its channels, plus its id.
 
     A session has a channel per SPICE channel type, each opened at a
     slightly different moment. The row reports when the session began
@@ -444,9 +472,11 @@ def _session_columns(session, format_created):
     An empty channels list is a real, if brief, state -- a session torn
     down between the server building its response and this printing it
     -- so such a session gets a row with these three columns reading
-    NO_CHANNELS ('-') rather than taking the whole listing down with
+    UNKNOWN ('-') rather than taking the whole listing down with
     it. That sentinel appears in the --simple output too, so a script
-    reading the created column there cannot assume an epoch.
+    reading the created column there cannot assume an epoch. The
+    session id is the channel's when there is one, otherwise
+    session_id, the key the listing is keyed by.
 
     Channels that share the earliest timestamp are a tie min() breaks
     by list order, which is the order the server sent. Any of them
@@ -458,13 +488,39 @@ def _session_columns(session, format_created):
     is the only thing the two human formats disagree about: the simple
     format reports the raw epoch and the pretty one a local datetime.
     """
-    channels = session['channels']
+    channels = session.get('channels') or []
     if not channels:
-        return (NO_CHANNELS, NO_CHANNELS, NO_CHANNELS)
+        return (session_id, UNKNOWN, UNKNOWN)
 
     chan = min(channels, key=lambda c: c['created'])
     return (chan['session_id'], format_created(chan['created']),
             chan['client_ip'])
+
+
+def _session_console(session):
+    """The columns of a session's row which name the console it is for.
+
+    The server builds a session from the console token that minted it
+    and then attaches the channels, so a session whose token has gone
+    while its channels have not arrives as a channels list and nothing
+    else -- no source, no name, no uuid. Kerbside's own
+    reap_expired_tokens() refuses to reap a token while the session has
+    channels open, saying it would otherwise "lose the mapping between
+    a session id and the console it is for", but remove_session() has
+    no such check and is what the terminate routes call. So the window
+    is the gap between terminating a session and the proxy tearing the
+    relay down.
+
+    Indexing those three took the whole listing down on one such
+    session rather than losing its row, which is the same fault, and
+    the same fix, as the empty channels list in _session_columns()
+    above: report what is known and mark the rest UNKNOWN. A session
+    the server cannot name is still worth a row -- its channels say
+    where it is connected from, which is what an operator looking at
+    this listing is usually after.
+    """
+    return tuple(session.get(field) or UNKNOWN
+                 for field in ('source', 'name', 'uuid'))
 
 
 @session.command(name='list', help='List all active proxy sessions')
@@ -478,21 +534,21 @@ def list_sessions(ctx):
     if ctx.obj['OUTPUT'] == 'simple':
         print('source,name,console uuid,session id,created,client ip')
         for s in sessions:
+            (source, name, uuid) = _session_console(sessions[s])
             (session_id, created, client_ip) = _session_columns(
-                sessions[s], str)
+                s, sessions[s], str)
             print('%s,%s,%s,%s,%s,%s'
-                  % (sessions[s]['source'], sessions[s]['name'],
-                     sessions[s]['uuid'], session_id, created, client_ip))
+                  % (source, name, uuid, session_id, created, client_ip))
         return
 
     x = PrettyTable()
     x.field_names = ['source', 'name', 'console uuid', 'session id', 'created',
                      'client ip']
     for s in sessions:
+        (source, name, uuid) = _session_console(sessions[s])
         (session_id, created, client_ip) = _session_columns(
-            sessions[s], datetime.datetime.fromtimestamp)
-        x.add_row([sessions[s]['source'], sessions[s]['name'],
-                   sessions[s]['uuid'], session_id, created, client_ip])
+            s, sessions[s], datetime.datetime.fromtimestamp)
+        x.add_row([source, name, uuid, session_id, created, client_ip])
     print(x)
 
 
@@ -519,7 +575,7 @@ def show_session(ctx, session):
     # holds it -- iterating the dict walked its four key strings.
     if ctx.obj['OUTPUT'] == 'simple':
         print('channel type,client ip,client port,created,node,pid')
-        for chan in s['channels']:
+        for chan in s.get('channels') or []:
             print('%s,%s,%s,%s,%s,%s'
                   % (chan['channel_type'], chan['client_ip'], chan['client_port'],
                      chan['created'], chan['node'], chan['pid']))
@@ -528,7 +584,7 @@ def show_session(ctx, session):
     x = PrettyTable()
     x.field_names = ['channel type', 'client ip', 'client port', 'created',
                      'node', 'pid']
-    for chan in s['channels']:
+    for chan in s.get('channels') or []:
         created = datetime.datetime.fromtimestamp(chan['created'])
         x.add_row([chan['channel_type'], chan['client_ip'], chan['client_port'],
                    created, chan['node'], chan['pid']])

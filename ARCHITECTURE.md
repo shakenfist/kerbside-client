@@ -77,15 +77,25 @@ the client in their own program gets it without importing the CLI.
    report. Every endpoint that decodes JSON goes through
    `Client._request_json()`, which is what guarantees none of them
    reaches `json.loads()` unguarded. The shape of a decoded body is
-   not checked there, because `/source`, `/console` and `/session`
-   legitimately answer with a JSON array; the two places that index
-   into a body -- the capability probe and `/auth` -- check it
-   themselves.
+   not checked there, because `/source` and `/console` legitimately
+   answer with a JSON array and `/session` with an object keyed by
+   session id; the two places that index into a body -- the capability
+   probe and `/auth` -- check it themselves.
 
    A traceback from the CLI therefore means a defect in the client
    itself. `GroupCatchExceptions` deliberately does not catch
    `Exception`, and two tests in `test_main.py` hold that line -- see
    [docs/testing.md](docs/testing.md).
+
+Every endpoint is a `GET` except three. `/auth` is a `POST` because it
+carries credentials, and the two terminate routes --
+`/console/<source>/<uuid>/terminate` and `/session/<id>/terminate` --
+are `POST` because Kerbside will not accept them any other way: it
+moved both off `GET` so that flask-jwt-extended's cookie CSRF check
+would cover them, and answers a `GET` with `405`. This client
+authenticates with a bearer token rather than a cookie, so the
+double-submit check that change was made for does not apply to it, and
+neither route needs a CSRF token or a body.
 
 Every request carries a `User-Agent` built from the package version, so
 a server's logs identify which client version spoke to it.
@@ -116,9 +126,20 @@ command implements all three, and a new one is expected to.
 
 `--simple` is for scripts but is not a typed format: a column the
 server could not fill reads `-`, not an empty field. `session list`
-does that for the three columns taken from a session's channels when
-it has none, so a consumer parsing `created` as an epoch has to
-tolerate it.
+does that for either half of a row -- the three columns taken from one
+of a session's channels when it has none, and the three naming its
+console when the server no longer knows which console that is -- so a
+consumer parsing `created` as an epoch has to tolerate it. The session
+id is never unfilled: it comes from the earliest channel, or from the
+listing's key when the session has none.
+
+Both halves are states a live Kerbside reaches rather than defensive
+padding. A session is torn down between the server building its
+response and the client printing it; and the server builds a session
+from the console token which minted it, so terminating a session
+removes that token while the proxy is still tearing the relay down.
+Either way the listing reports what is known and marks the rest,
+because one such session used to take the whole listing down with it.
 
 ## Supported platforms
 
@@ -150,9 +171,9 @@ which is what this table is for.
 
 `pyproject.toml` with `setuptools_scm`: the version comes from the most
 recent `v*` tag and is written to `kerbside_client/_version.py` at build
-time. There are no tags yet, so a build from this tree produces a
-`0.1.devN` version and `get_user_agent()` reports "unreleased
-development version" when run from a checkout that was never built.
+time. A build with no `v*` tag reachable produces a `0.1.devN`
+version, and `get_user_agent()` reports "unreleased development
+version" when run from a checkout that was never built.
 
 `setuptools_scm` also offers every git-tracked file to the sdist, so
 `MANIFEST.in` prunes `docs/plans/`: the plans are working history,
@@ -167,9 +188,10 @@ succeeded on the tagged commit, a build checked by `twine` and
 `check-dist`, then -- after a reviewer approves the `release`
 environment -- a Sigstore-signed tag, a PyPI upload through a trusted
 publisher, and a GitHub release. `RELEASE-SETUP.md` is the one-time
-GitHub and PyPI configuration this needs. Nothing has been released
-yet, so until the first tag the only way to install the client is from
-a git checkout.
+GitHub and PyPI configuration this needs. A released version installs
+from PyPI as `kerbside-client`; a git checkout is how to install work
+that has not been released, which until the first `v*` tag is
+everything.
 
 The gate is why merges go through a merge queue on `develop`: the
 queue's `merge_group` run tests each commit as it will land, and that

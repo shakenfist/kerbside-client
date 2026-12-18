@@ -211,13 +211,22 @@ Verification can be done by anyone using `cosign` or `gitsign verify`.
    - Publishes to PyPI using OIDC (no tokens)
    - Creates a GitHub Release with the artifacts
 
-The first release is also when `README.md`'s installation section stops
-being true. Until then it documents the git-checkout install, because
-`kerbside-client` has never been uploaded and `pip install
-kerbside-client` would resolve to nothing -- or to whoever claims that
-name first. Change it to the PyPI command in the same pull request that
-prepares the first `v*` tag, since nothing in CI checks that claim
-against the release state.
+`README.md` is the package's long description -- `pyproject.toml` sets
+`readme = "README.md"`, so it becomes `PKG-INFO` and then the PyPI
+project page. Whatever it says about installing the client is what
+every visitor to that page reads, and a release cannot be amended: the
+only fix for a wrong page is another version. Nothing in CI checks
+that text against the release state, which is why it is named here.
+
+It documents `pip install kerbside-client` ahead of the first tag
+rather than after it, so that the page is right from the moment it
+exists. Between that landing on `develop` and the tag the command does
+not resolve, which is the lesser of the two wrongs. The other wrong --
+the command resolving to whoever claims the name first -- is closed
+only by the pending publisher in step 1, which reserves the project
+name, so that step must be done before any README claiming the PyPI
+command ships. Anyone installing in the window wants the git-checkout
+line below it.
 
 ### Running the workflow by hand
 

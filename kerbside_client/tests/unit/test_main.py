@@ -101,6 +101,17 @@ class ErrorTextTestCase(base.MainStateTestCase):
     def test_empty_text(self):
         self.assertEqual('', main.error_text(''))
 
+    def test_control_characters_are_replaced(self):
+        self.assertEqual(
+            '?[31mred', main.error_text('\x1b[31mred'))
+        self.assertEqual(
+            '?[31mred', main.error_text(json.dumps({'error': '\x1b[31mred'})))
+
+    def test_long_text_is_truncated(self):
+        out = main.error_text('x' * (main.MAX_ERROR_CHARS + 500))
+        self.assertEqual(main.MAX_ERROR_CHARS + 3, len(out))
+        self.assertTrue(out.endswith('...'))
+
     def test_none(self):
         # json.loads(None) raises, which the bare except swallows.
         self.assertIsNone(main.error_text(None))
@@ -134,11 +145,24 @@ class GroupCatchExceptionsTestCase(base.MainStateTestCase):
         self.assertEqual(['Malformed Request: bad name'], messages)
 
     def test_unauthenticated(self):
+        # The whole message, as every other status handler asserts.
+        # Checking only the prefix is what let this handler print the
+        # exception's argument tuple for as long as it did: the prefix
+        # was right and everything after it was a repr.
+        code, messages = self._run(apiclient.UnauthenticatedException(
+            'API unauthenticated', 'POST', '/auth', 401,
+            json.dumps({'error': 'invalid credentials'})))
+        self.assertEqual(1, code)
+        self.assertEqual(['Not authenticated: invalid credentials'], messages)
+
+    def test_unauthenticated_with_a_body_that_is_not_ours(self):
+        # error_text() hands back whatever it could not read as a JSON
+        # object with an 'error' key, which is what the three handlers
+        # beside this one do with a proxy's answer.
         code, messages = self._run(apiclient.UnauthenticatedException(
             'API unauthenticated', 'POST', '/auth', 401, 'denied'))
         self.assertEqual(1, code)
-        self.assertEqual(1, len(messages))
-        self.assertTrue(messages[0].startswith('Not authenticated: '))
+        self.assertEqual(['Not authenticated: denied'], messages)
 
     def test_unauthorized(self):
         code, messages = self._run(apiclient.UnauthorizedException(
@@ -161,6 +185,14 @@ class GroupCatchExceptionsTestCase(base.MainStateTestCase):
             'API request failed', 'GET', '/source', 500, 'Traceback...'))
         self.assertEqual(1, code)
         self.assertEqual(['Internal Server Error: Traceback...'], messages)
+
+    def test_whole_body_handlers_replace_control_characters(self):
+        for exc in (apiclient.InternalServerError, apiclient.APIException):
+            code, messages = self._run(exc(
+                'API request failed', 'GET', '/source', 502, '\x1b[31mred'))
+            self.assertEqual(1, code)
+            self.assertNotIn('\x1b', messages[0])
+            self.assertIn('?[31mred', messages[0])
 
     def test_an_unmapped_api_error(self):
         # A 502 or 503 from a proxy in front of the API. The body is
@@ -251,6 +283,16 @@ class GroupCatchExceptionsTestCase(base.MainStateTestCase):
             self.assertEqual(1, len(messages),
                              '%s logged %d messages' % (cls.__name__,
                                                         len(messages)))
+
+            # ...and the message is for a person: a handler must report
+            # the server's reason, not the exception (#57 printed the
+            # method and URL). APIException.__init__ now passes its
+            # message to Exception, so this holds either way.
+            if issubclass(cls, apiclient.APIException):
+                self.assertNotIn(
+                    str(instance), messages[0],
+                    '%s printed the exception argument tuple'
+                    % cls.__name__)
 
     def test_incapable(self):
         code, messages = self._run(
@@ -773,6 +815,69 @@ class SessionCommandTestCase(CommandTestCase):
         self.assertIn('desktop-2', output)
         self.assertIn('10.1.1.1', output)
 
+    def test_list_with_no_console(self):
+        # #58: the server builds a session from the console token which
+        # minted it and then attaches the channels, so a session whose
+        # token has gone while its channels have not arrives as a
+        # channels list and nothing else. Indexing source, name and
+        # uuid took the whole listing down on one such session, which
+        # is the same fault as the empty channels list above, one level
+        # up in the dict that holds that list.
+        self.client.get_sessions.return_value = {
+            'sess1': {'channels': [CHANNEL]}}
+
+        output = self.run_ok(main.list_sessions)
+        # The row is still printed, from the channel, which is what an
+        # operator looking at this listing is usually after.
+        self.assertIn('10.1.1.1', output)
+        self.assertIn('sess1', output)
+        self.assertIn(WHEN_LOCAL, output)
+
+    def test_list_with_no_console_does_not_hide_the_others(self):
+        self.client.get_sessions.return_value = {
+            'sess1': {'channels': [CHANNEL]},
+            'sess2': dict(SESSIONS['sess1'], name='desktop-2'),
+        }
+
+        output = self.run_ok(main.list_sessions)
+        self.assertIn('desktop-2', output)
+        self.assertIn('ovirt-prod', output)
+
+    def test_list_with_no_console_simple(self):
+        # The simple branch had the identical shape and the identical
+        # bug, as it did for #31.
+        self.client.get_sessions.return_value = {
+            'sess1': {'channels': [CHANNEL]}}
+
+        output = self.run_ok(main.list_sessions, output='simple')
+        lines = output.strip().split('\n')
+        self.assertEqual(
+            '%s,%s,%s,sess1,%s,10.1.1.1'
+            % (main.UNKNOWN, main.UNKNOWN, main.UNKNOWN, WHEN),
+            lines[1])
+
+    def test_list_with_neither_console_nor_channels(self):
+        # Both halves of a row unknown at once. Nothing says the two
+        # windows cannot overlap, and each guard is written as though
+        # the other is not there.
+        self.client.get_sessions.return_value = {'sess1': {'channels': []}}
+
+        output = self.run_ok(main.list_sessions, output='simple')
+        lines = output.strip().split('\n')
+        # The session id is the dict key, so it survives both halves.
+        self.assertEqual(','.join([main.UNKNOWN] * 3 + ['sess1']
+                                  + [main.UNKNOWN] * 2), lines[1])
+
+    def test_list_with_null_console_fields(self):
+        self.client.get_sessions.return_value = {
+            'sess1': {'source': None, 'name': '', 'uuid': 'c0ffee'}}
+        output = self.run_ok(main.list_sessions, output='simple')
+        # Falsy-but-present console fields, and no 'channels' key at all.
+        self.assertEqual(
+            '%s,%s,c0ffee,sess1,%s,%s'
+            % (main.UNKNOWN, main.UNKNOWN, main.UNKNOWN, main.UNKNOWN),
+            output.strip().split('\n')[1])
+
     def test_list_with_no_channels_simple(self):
         # The simple branch had the identical shape and the identical
         # bug, and it also seeded the minimum with time.time() where
@@ -785,8 +890,8 @@ class SessionCommandTestCase(CommandTestCase):
         output = self.run_ok(main.list_sessions, output='simple')
         lines = output.strip().split('\n')
         self.assertEqual(
-            'ovirt-prod,desktop-1,c0ffee,%s,%s,%s'
-            % (main.NO_CHANNELS, main.NO_CHANNELS, main.NO_CHANNELS),
+            'ovirt-prod,desktop-1,c0ffee,sess1,%s,%s'
+            % (main.UNKNOWN, main.UNKNOWN),
             lines[1])
 
     def test_show_pretty(self):
@@ -825,15 +930,23 @@ class SessionCommandTestCase(CommandTestCase):
         self.assertIn('display,', lines[2])
 
     def test_show_a_session_with_no_channels(self):
-        self.client.get_sessions.return_value = {
-            'sess1': dict(SESSIONS['sess1'], channels=[])}
-
         # The headings and an empty table, not a crash: an empty
-        # channels list is a real state the server can report.
-        output = self.run_ok(main.show_session, ['sess1'], output='simple')
-        self.assertEqual(
-            'channel type,client ip,client port,created,node,pid',
-            output.strip())
+        # channels list, or no 'channels' key at all, is a real state
+        # the server can report.
+        for session in (
+                dict(SESSIONS['sess1'], channels=[]),
+                {'source': 'ovirt-prod', 'name': 'desktop-1',
+                 'uuid': 'c0ffee'}):
+            self.client.get_sessions.return_value = {'sess1': session}
+            output = self.run_ok(
+                main.show_session, ['sess1'], output='simple')
+            self.assertEqual(
+                'channel type,client ip,client port,created,node,pid',
+                output.strip())
+            output = self.run_ok(main.show_session, ['sess1'])
+            self.assertIn('channel type', output)
+            self.assertNotIn('main', output)
+            self.assertNotIn('display', output)
 
     def test_show_json_works(self):
         output = self.run_ok(main.show_session, ['sess1'], output='json')

@@ -72,9 +72,8 @@ Published advisories are listed at
 | Older release series | No: please upgrade |
 
 Fixes land on `develop` first, and ship in a release of the latest
-series to PyPI as `kerbside-client`. Nothing has been released yet, so
-in practice the supported version is `develop`: install from a git
-checkout until the first tag.
+series to PyPI as `kerbside-client`. Until the first release is tagged,
+`develop` is the only supported version and a git checkout is the install.
 
 ## Scope
 

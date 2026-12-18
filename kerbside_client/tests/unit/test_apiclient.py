@@ -1,6 +1,8 @@
+import copy
 import json
 import logging
 import os
+import pickle
 import sys
 import types
 from unittest import mock
@@ -268,6 +270,37 @@ class StatusCodeTestCase(ClientTestCase):
              404: apiclient.ResourceNotFoundException,
              500: apiclient.InternalServerError},
             apiclient.STATUS_CODES_TO_ERRORS)
+
+    def test_str_is_the_message_not_the_argument_tuple(self):
+        # #57: without super().__init__(message), args keeps all five
+        # constructor arguments and str() renders them as a tuple.
+        classes = [
+            value for value in vars(apiclient).values()
+            if isinstance(value, type)
+            and issubclass(value, apiclient.APIException)
+            and value.__module__ == apiclient.__name__]
+        self.assertIn(apiclient.APIUnreachableException, classes)
+        for cls in classes:
+            e = cls('API request failed', 'GET', '/source', 503, 'body')
+            self.assertEqual('API request failed', str(e), cls.__name__)
+            self.assertEqual(('API request failed',), e.args, cls.__name__)
+
+    def test_exceptions_survive_pickle_and_copy(self):
+        classes = [
+            value for value in vars(apiclient).values()
+            if isinstance(value, type)
+            and issubclass(value, apiclient.APIException)
+            and value.__module__ == apiclient.__name__]
+        for cls in classes:
+            e = cls('API request failed', 'GET', '/source', 503, 'body')
+            for clone in (pickle.loads(pickle.dumps(e)), copy.copy(e)):
+                self.assertIs(cls, type(clone))
+                for attr in ('message', 'method', 'url', 'status_code',
+                             'text'):
+                    self.assertEqual(
+                        getattr(e, attr), getattr(clone, attr),
+                        '%s.%s' % (cls.__name__, attr))
+                self.assertEqual('API request failed', str(clone))
 
     def test_every_mapped_exception_is_an_apiexception(self):
         # main.GroupCatchExceptions catches these by name, so each one
@@ -550,10 +583,22 @@ class EndpointTestCase(ClientTestCase):
          '/console/direct/ovirt/uuid1/console.vv', 'text'),
         ('get_console_proxy_vv', ('ovirt', 'uuid1'), 'GET',
          '/console/proxy/ovirt/uuid1/console.vv', 'text'),
-        ('console_terminate', ('ovirt', 'uuid1'), 'GET',
+        ('console_terminate', ('ovirt', 'uuid1'), 'POST',
          '/console/ovirt/uuid1/terminate', 'json'),
         ('get_sessions', (), 'GET', '/session', 'json'),
-        ('session_terminate', ('sess1',), 'GET', '/session/sess1/terminate', 'json'),
+        ('session_terminate', ('sess1',), 'POST', '/session/sess1/terminate', 'json'),
+    ]
+
+    # The two destructive endpoints, and the only rows above which are
+    # not GET. Named here as well as in the table because the table
+    # proves whatever it is set to: it carried 'GET' for both of these
+    # from the day they were written until #56, and passed, while the
+    # commands it was testing had been answered 405 by every Kerbside
+    # since v0.5.0. A row is an expectation, and an expectation copied
+    # from the code it tests asserts nothing.
+    NON_GET_ENDPOINTS = [
+        ('console_terminate', ('ovirt', 'uuid1')),
+        ('session_terminate', ('sess1',)),
     ]
 
     def test_endpoints(self):
@@ -572,6 +617,37 @@ class EndpointTestCase(ClientTestCase):
             self.assertEqual(
                 (method, BASE_URL + url), r.call_args[0],
                 'wrong request from %s' % name)
+
+    def test_no_endpoint_is_non_get_without_a_row_here(self):
+        # A new non-GET endpoint needs a row in NON_GET_ENDPOINTS.
+        self.assertEqual(
+            {row[0] for row in self.ENDPOINTS if row[2] != 'GET'},
+            {name for name, _ in self.NON_GET_ENDPOINTS})
+
+    def test_the_terminate_endpoints_post(self):
+        # Kerbside moved both terminate routes off GET so that
+        # flask-jwt-extended's cookie CSRF check would cover them, and
+        # answers a GET with 405 -- it has a test per route asserting
+        # that, and kerbside's docs/development.md states it under
+        # "Destructive actions". A GET here is not a cosmetic
+        # difference: it is a command which cannot work.
+        for name, args in self.NON_GET_ENDPOINTS:
+            r = self.request(base.FakeResponse(body={'result': 'ok'}))
+            getattr(self.client, name)(*args)
+            self.assertEqual(
+                'POST', r.call_args[0][0],
+                '%s must POST: Kerbside answers a GET with 405' % name)
+
+    def test_the_terminate_endpoints_send_no_body(self):
+        # Both routes take their arguments from the URL, and the server
+        # accepts a bodyless POST from a bearer token client -- which
+        # is what its own test_bearer_post_needs_no_csrf_header sends.
+        # A body would also bring a Content-Type with it, from
+        # _actual_request_url, for the server to make nothing of.
+        for name, args in self.NON_GET_ENDPOINTS:
+            r = self.request(base.FakeResponse(body={'result': 'ok'}))
+            getattr(self.client, name)(*args)
+            self.assertIsNone(r.call_args[1]['data'], name)
 
     def test_every_public_method_is_covered(self):
         # A new endpoint added to Client without a row above fails here
