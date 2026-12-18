@@ -191,7 +191,8 @@ environment -- a Sigstore-signed tag, a PyPI upload through a trusted
 publisher, and a GitHub release. `RELEASE-SETUP.md` is the one-time
 GitHub and PyPI configuration this needs. A released version installs
 from PyPI as `kerbside-client`; a git checkout is how to install work
-that has not been released.
+that has not been released, which until the first `v*` tag is
+everything.
 
 The gate is why merges go through a merge queue on `develop`: the
 queue's `merge_group` run tests each commit as it will land, and that

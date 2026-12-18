@@ -433,7 +433,7 @@ def session():
 
 
 def _session_columns(session_id, session, format_created):
-    """The columns of a session's row which come from one of its channels.
+    """The columns of a session's row taken from its channels, plus its id.
 
     A session has a channel per SPICE channel type, each opened at a
     slightly different moment. The row reports when the session began
@@ -450,8 +450,8 @@ def _session_columns(session_id, session, format_created):
     UNKNOWN ('-') rather than taking the whole listing down with
     it. That sentinel appears in the --simple output too, so a script
     reading the created column there cannot assume an epoch. The
-    session id column is filled either way: from the channel when there
-    is one, otherwise from session_id, the key the listing is keyed by.
+    session id is the channel's when there is one, otherwise
+    session_id, the key the listing is keyed by.
 
     Channels that share the earliest timestamp are a tie min() breaks
     by list order, which is the order the server sent. Any of them

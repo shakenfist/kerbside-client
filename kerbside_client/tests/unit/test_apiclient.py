@@ -1,6 +1,8 @@
+import copy
 import json
 import logging
 import os
+import pickle
 import sys
 import types
 from unittest import mock
@@ -272,12 +274,26 @@ class StatusCodeTestCase(ClientTestCase):
     def test_str_is_the_message_not_the_argument_tuple(self):
         # #57: without super().__init__(message), args keeps all five
         # constructor arguments and str() renders them as a tuple.
-        classes = [apiclient.APIException] + list(
-            apiclient.STATUS_CODES_TO_ERRORS.values())
+        classes = [
+            value for value in vars(apiclient).values()
+            if isinstance(value, type)
+            and issubclass(value, apiclient.APIException)
+            and value.__module__ == apiclient.__name__]
+        self.assertIn(apiclient.APIUnreachableException, classes)
         for cls in classes:
             e = cls('API request failed', 'GET', '/source', 503, 'body')
             self.assertEqual('API request failed', str(e), cls.__name__)
             self.assertEqual(('API request failed',), e.args, cls.__name__)
+
+    def test_exceptions_survive_pickle_and_copy(self):
+        for cls in (apiclient.APIException,
+                    apiclient.InternalServerError):
+            e = cls('API request failed', 'GET', '/source', 503, 'body')
+            for clone in (pickle.loads(pickle.dumps(e)), copy.copy(e)):
+                self.assertIs(cls, type(clone))
+                self.assertEqual('body', clone.text)
+                self.assertEqual(503, clone.status_code)
+                self.assertEqual('API request failed', str(clone))
 
     def test_every_mapped_exception_is_an_apiexception(self):
         # main.GroupCatchExceptions catches these by name, so each one

@@ -37,6 +37,12 @@ class APIException(Exception):
         self.status_code = status_code
         self.text = text
 
+    def __reduce__(self):
+        # args holds only the message, so the default reconstruction
+        # would call the constructor with one argument.
+        return (self.__class__, (self.message, self.method, self.url,
+                                 self.status_code, self.text))
+
 
 class RequestMalformedException(APIException):
     pass
@@ -127,8 +133,9 @@ def _response_json(r, url, quote_body=True):
 
     What the body decodes *to* is not checked here, because a JSON
     array is a legitimate response from this API -- /source and /console
-    return one, and /session an object keyed by session id. A caller that needs an object says so
-    itself, which is why the two that index into the body check it.
+    return one, and /session an object keyed by session id. A caller
+    that needs an object says so itself, which is why the two that
+    index into the body check it.
     """
     try:
         return r.json()
