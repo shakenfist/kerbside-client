@@ -286,13 +286,20 @@ class StatusCodeTestCase(ClientTestCase):
             self.assertEqual(('API request failed',), e.args, cls.__name__)
 
     def test_exceptions_survive_pickle_and_copy(self):
-        for cls in (apiclient.APIException,
-                    apiclient.InternalServerError):
+        classes = [
+            value for value in vars(apiclient).values()
+            if isinstance(value, type)
+            and issubclass(value, apiclient.APIException)
+            and value.__module__ == apiclient.__name__]
+        for cls in classes:
             e = cls('API request failed', 'GET', '/source', 503, 'body')
             for clone in (pickle.loads(pickle.dumps(e)), copy.copy(e)):
                 self.assertIs(cls, type(clone))
-                self.assertEqual('body', clone.text)
-                self.assertEqual(503, clone.status_code)
+                for attr in ('message', 'method', 'url', 'status_code',
+                             'text'):
+                    self.assertEqual(
+                        getattr(e, attr), getattr(clone, attr),
+                        '%s.%s' % (cls.__name__, attr))
                 self.assertEqual('API request failed', str(clone))
 
     def test_every_mapped_exception_is_an_apiexception(self):

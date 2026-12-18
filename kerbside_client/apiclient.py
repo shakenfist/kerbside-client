@@ -39,9 +39,11 @@ class APIException(Exception):
 
     def __reduce__(self):
         # args holds only the message, so the default reconstruction
-        # would call the constructor with one argument.
+        # would call the constructor with one argument. The instance
+        # dict restores anything the constructor did not set.
         return (self.__class__, (self.message, self.method, self.url,
-                                 self.status_code, self.text))
+                                 self.status_code, self.text),
+                self.__dict__)
 
 
 class RequestMalformedException(APIException):

@@ -94,14 +94,24 @@ class GroupCatchExceptions(click.Group):
 
 
 def error_text(json_text):
+    """The server's error message, made safe to print.
+
+    The text is whatever the far end sent, so anything not printable is
+    replaced rather than letting an escape sequence reach the terminal.
+    """
+    if json_text is None:
+        return None
+
+    text = json_text
     try:
         err = json.loads(json_text)
         if 'error' in err:
-            return err['error']
+            text = err['error']
     except Exception:
         pass
 
-    return json_text
+    return ''.join(
+        c if c.isprintable() or c in '\n\t' else '?' for c in str(text))
 
 
 @click.group(cls=GroupCatchExceptions)

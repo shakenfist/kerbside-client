@@ -101,6 +101,12 @@ class ErrorTextTestCase(base.MainStateTestCase):
     def test_empty_text(self):
         self.assertEqual('', main.error_text(''))
 
+    def test_control_characters_are_replaced(self):
+        self.assertEqual(
+            '?[31mred', main.error_text('\x1b[31mred'))
+        self.assertEqual(
+            '?[31mred', main.error_text(json.dumps({'error': '\x1b[31mred'})))
+
     def test_none(self):
         # json.loads(None) raises, which the bare except swallows.
         self.assertIsNone(main.error_text(None))
@@ -924,7 +930,10 @@ class SessionCommandTestCase(CommandTestCase):
             self.assertEqual(
                 'channel type,client ip,client port,created,node,pid',
                 output.strip())
-            self.run_ok(main.show_session, ['sess1'])
+            output = self.run_ok(main.show_session, ['sess1'])
+            self.assertIn('channel type', output)
+            self.assertNotIn('main', output)
+            self.assertNotIn('display', output)
 
     def test_show_json_works(self):
         output = self.run_ok(main.show_session, ['sess1'], output='json')

@@ -9,8 +9,9 @@ project. Refer to https://github.com/shakenfist/kerbside for further details.
 pip install kerbside-client
 ```
 
-To run work that has not been released yet, install from a checkout
-instead:
+That works from the first release onward. To run work that has not
+been released yet, or until that release is tagged, install from a
+checkout instead:
 
 ```bash
 pip install git+https://github.com/shakenfist/kerbside-client@develop

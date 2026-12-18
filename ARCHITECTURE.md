@@ -79,9 +79,8 @@ the client in their own program gets it without importing the CLI.
    reaches `json.loads()` unguarded. The shape of a decoded body is
    not checked there, because `/source` and `/console` legitimately
    answer with a JSON array and `/session` with an object keyed by
-   session id; the two places that index
-   into a body -- the capability probe and `/auth` -- check it
-   themselves.
+   session id; the two places that index into a body -- the capability
+   probe and `/auth` -- check it themselves.
 
    A traceback from the CLI therefore means a defect in the client
    itself. `GroupCatchExceptions` deliberately does not catch
