@@ -129,8 +129,9 @@ server could not fill reads `-`, not an empty field. `session list`
 does that for either half of a row -- the three columns taken from one
 of a session's channels when it has none, and the three naming its
 console when the server no longer knows which console that is -- so a
-consumer parsing `created` as an epoch has to tolerate it, and a row
-can arrive with every column but the session id unfilled.
+consumer parsing `created` as an epoch has to tolerate it. The session
+id is never unfilled: the listing is keyed by it, so it is taken from
+the key rather than from a channel.
 
 Both halves are states a live Kerbside reaches rather than defensive
 padding. A session is torn down between the server building its

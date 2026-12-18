@@ -30,6 +30,7 @@ class InvalidException(Exception):
 
 class APIException(Exception):
     def __init__(self, message, method, url, status_code, text):
+        super().__init__(message)
         self.message = message
         self.method = method
         self.url = url

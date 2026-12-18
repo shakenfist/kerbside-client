@@ -586,6 +586,9 @@ class EndpointTestCase(ClientTestCase):
                 'wrong request from %s' % name)
 
     def test_the_terminate_endpoints_post(self):
+        self.assertEqual(
+            {row[0] for row in self.ENDPOINTS if row[2] != 'GET'},
+            {name for name, _ in self.TERMINATE_ENDPOINTS})
         # Kerbside moved both terminate routes off GET so that
         # flask-jwt-extended's cookie CSRF check would cover them, and
         # answers a GET with 405 -- it has a test per route asserting

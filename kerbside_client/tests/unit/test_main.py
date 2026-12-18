@@ -848,7 +848,18 @@ class SessionCommandTestCase(CommandTestCase):
 
         output = self.run_ok(main.list_sessions, output='simple')
         lines = output.strip().split('\n')
-        self.assertEqual(','.join([main.UNKNOWN] * 6), lines[1])
+        # The session id is the dict key, so it survives both halves.
+        self.assertEqual(','.join([main.UNKNOWN] * 3 + ['sess1']
+                                  + [main.UNKNOWN] * 2), lines[1])
+
+    def test_list_with_null_console_fields(self):
+        self.client.get_sessions.return_value = {
+            'sess1': {'source': None, 'name': '', 'uuid': 'c0ffee'}}
+        output = self.run_ok(main.list_sessions, output='simple')
+        self.assertEqual(
+            '%s,%s,c0ffee,sess1,%s,%s' % ((main.UNKNOWN,) * 2
+                                           + (main.UNKNOWN,) * 2),
+            output.strip().split('\n')[1])
 
     def test_list_with_no_channels_simple(self):
         # The simple branch had the identical shape and the identical
@@ -862,8 +873,8 @@ class SessionCommandTestCase(CommandTestCase):
         output = self.run_ok(main.list_sessions, output='simple')
         lines = output.strip().split('\n')
         self.assertEqual(
-            'ovirt-prod,desktop-1,c0ffee,%s,%s,%s'
-            % (main.UNKNOWN, main.UNKNOWN, main.UNKNOWN),
+            'ovirt-prod,desktop-1,c0ffee,sess1,%s,%s'
+            % (main.UNKNOWN, main.UNKNOWN),
             lines[1])
 
     def test_show_pretty(self):

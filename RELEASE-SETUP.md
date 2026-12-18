@@ -222,8 +222,11 @@ It documents `pip install kerbside-client` as of #59, ahead of the
 first tag rather than after it, so that the page is right from the
 moment it exists. Between that merging and the tag landing the command
 does not resolve, which is the lesser of the two wrongs and the
-ordering `release-mode`'s G7 and G8 run in anyway. Anyone installing
-in that window wants the git-checkout line below it.
+ordering `release-mode`'s G7 and G8 run in anyway. The other wrong --
+the command resolving to whoever claims the name first -- is closed
+only by the pending publisher in step 1, which reserves the project
+name, so that step must be done before #59 merges. Anyone installing
+in the window wants the git-checkout line below it.
 
 ### Running the workflow by hand
 

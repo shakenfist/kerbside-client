@@ -39,11 +39,6 @@ class GroupCatchExceptions(click.Group):
             sys.exit(1)
 
         except apiclient.UnauthenticatedException as e:
-            # e.text, like its three neighbours, and not e.
-            # APIException does not pass its message to Exception, so
-            # its args keep all five constructor arguments and str()
-            # renders them as a tuple -- which is what this handler
-            # printed at every user who mistyped a password.
             LOG.error('Not authenticated: %s' % error_text(e.text))
             sys.exit(1)
 
@@ -437,7 +432,7 @@ def session():
     pass
 
 
-def _session_columns(session, format_created):
+def _session_columns(session_id, session, format_created):
     """The columns of a session's row which come from one of its channels.
 
     A session has a channel per SPICE channel type, each opened at a
@@ -453,7 +448,8 @@ def _session_columns(session, format_created):
     down between the server building its response and this printing it
     -- so such a session gets a row with these three columns reading
     UNKNOWN ('-') rather than taking the whole listing down with
-    it. That sentinel appears in the --simple output too, so a script
+    it. The session id is the exception: the listing is keyed by it, so
+    session_id is passed in and always filled. That sentinel appears in the --simple output too, so a script
     reading the created column there cannot assume an epoch.
 
     Channels that share the earliest timestamp are a tie min() breaks
@@ -466,9 +462,9 @@ def _session_columns(session, format_created):
     is the only thing the two human formats disagree about: the simple
     format reports the raw epoch and the pretty one a local datetime.
     """
-    channels = session['channels']
+    channels = session.get('channels') or []
     if not channels:
-        return (UNKNOWN, UNKNOWN, UNKNOWN)
+        return (session_id, UNKNOWN, UNKNOWN)
 
     chan = min(channels, key=lambda c: c['created'])
     return (chan['session_id'], format_created(chan['created']),
@@ -497,7 +493,7 @@ def _session_console(session):
     where it is connected from, which is what an operator looking at
     this listing is usually after.
     """
-    return tuple(session.get(field, UNKNOWN)
+    return tuple(session.get(field) or UNKNOWN
                  for field in ('source', 'name', 'uuid'))
 
 
@@ -514,7 +510,7 @@ def list_sessions(ctx):
         for s in sessions:
             (source, name, uuid) = _session_console(sessions[s])
             (session_id, created, client_ip) = _session_columns(
-                sessions[s], str)
+                s, sessions[s], str)
             print('%s,%s,%s,%s,%s,%s'
                   % (source, name, uuid, session_id, created, client_ip))
         return
@@ -525,7 +521,7 @@ def list_sessions(ctx):
     for s in sessions:
         (source, name, uuid) = _session_console(sessions[s])
         (session_id, created, client_ip) = _session_columns(
-            sessions[s], datetime.datetime.fromtimestamp)
+            s, sessions[s], datetime.datetime.fromtimestamp)
         x.add_row([source, name, uuid, session_id, created, client_ip])
     print(x)
 
@@ -553,7 +549,7 @@ def show_session(ctx, session):
     # holds it -- iterating the dict walked its four key strings.
     if ctx.obj['OUTPUT'] == 'simple':
         print('channel type,client ip,client port,created,node,pid')
-        for chan in s['channels']:
+        for chan in s.get('channels') or []:
             print('%s,%s,%s,%s,%s,%s'
                   % (chan['channel_type'], chan['client_ip'], chan['client_port'],
                      chan['created'], chan['node'], chan['pid']))
@@ -562,7 +558,7 @@ def show_session(ctx, session):
     x = PrettyTable()
     x.field_names = ['channel type', 'client ip', 'client port', 'created',
                      'node', 'pid']
-    for chan in s['channels']:
+    for chan in s.get('channels') or []:
         created = datetime.datetime.fromtimestamp(chan['created'])
         x.add_row([chan['channel_type'], chan['client_ip'], chan['client_port'],
                    created, chan['node'], chan['pid']])
