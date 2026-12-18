@@ -224,9 +224,9 @@ exists. Between that landing on `develop` and the tag the command does
 not resolve, which is the lesser of the two wrongs. The other wrong --
 the command resolving to whoever claims the name first -- is closed
 only by the pending publisher in step 1, which reserves the project
-name, so that step must be done before the README change merges
-(shakenfist/kerbside-client#60). Anyone installing
-in the window wants the git-checkout line below it.
+name, so that step must be done before any README claiming the PyPI
+command ships. Anyone installing in the window wants the git-checkout
+line below it.
 
 ### Running the workflow by hand
 

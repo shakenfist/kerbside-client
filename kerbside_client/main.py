@@ -51,8 +51,8 @@ class GroupCatchExceptions(click.Group):
             sys.exit(1)
 
         except apiclient.InternalServerError as e:
-            # Print full error since server should not fail
-            LOG.error('Internal Server Error: %s' % e.text)
+            # Print the whole body since the server should not fail.
+            LOG.error('Internal Server Error: %s' % _printable(e.text))
             sys.exit(1)
 
         except apiclient.UnconfiguredException as e:
@@ -89,16 +89,32 @@ class GroupCatchExceptions(click.Group):
             # the body is printed whole as InternalServerError does
             # rather than through error_text(): there is no reason to
             # think a proxy's error page has an 'error' key to find.
-            LOG.error('API error %s: %s' % (e.status_code, e.text))
+            LOG.error('API error %s: %s' % (e.status_code, _printable(e.text)))
             sys.exit(1)
 
 
-def error_text(json_text):
-    """The server's error message, made safe to print.
+MAX_ERROR_CHARS = 2000
 
-    The text is whatever the far end sent, so anything not printable is
-    replaced rather than letting an escape sequence reach the terminal.
+
+def _printable(text):
+    """Server-supplied text, bounded and made safe to print.
+
+    Anything not printable becomes '?' so an escape sequence cannot reach the
+    terminal. Newlines and tabs are kept because a server's error can
+    legitimately be multi-line. The slice comes first so a huge error page is
+    not walked character by character.
     """
+    text = str(text)
+    suffix = ''
+    if len(text) > MAX_ERROR_CHARS:
+        text = text[:MAX_ERROR_CHARS]
+        suffix = '...'
+    return ''.join(
+        c if c.isprintable() or c in '\n\t' else '?' for c in text) + suffix
+
+
+def error_text(json_text):
+    """The server's 'error' message if the body has one, else the body, made printable."""
     if json_text is None:
         return None
 
@@ -110,8 +126,7 @@ def error_text(json_text):
     except Exception:
         pass
 
-    return ''.join(
-        c if c.isprintable() or c in '\n\t' else '?' for c in str(text))
+    return _printable(text)
 
 
 @click.group(cls=GroupCatchExceptions)

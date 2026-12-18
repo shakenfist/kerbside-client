@@ -107,6 +107,11 @@ class ErrorTextTestCase(base.MainStateTestCase):
         self.assertEqual(
             '?[31mred', main.error_text(json.dumps({'error': '\x1b[31mred'})))
 
+    def test_long_text_is_truncated(self):
+        out = main.error_text('x' * (main.MAX_ERROR_CHARS + 500))
+        self.assertEqual(main.MAX_ERROR_CHARS + 3, len(out))
+        self.assertTrue(out.endswith('...'))
+
     def test_none(self):
         # json.loads(None) raises, which the bare except swallows.
         self.assertIsNone(main.error_text(None))
@@ -180,6 +185,14 @@ class GroupCatchExceptionsTestCase(base.MainStateTestCase):
             'API request failed', 'GET', '/source', 500, 'Traceback...'))
         self.assertEqual(1, code)
         self.assertEqual(['Internal Server Error: Traceback...'], messages)
+
+    def test_whole_body_handlers_replace_control_characters(self):
+        for exc in (apiclient.InternalServerError, apiclient.APIException):
+            code, messages = self._run(exc(
+                'API request failed', 'GET', '/source', 502, '\x1b[31mred'))
+            self.assertEqual(1, code)
+            self.assertNotIn('\x1b', messages[0])
+            self.assertIn('?[31mred', messages[0])
 
     def test_an_unmapped_api_error(self):
         # A 502 or 503 from a proxy in front of the API. The body is
