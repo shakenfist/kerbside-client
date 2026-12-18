@@ -170,9 +170,9 @@ which is what this table is for.
 
 `pyproject.toml` with `setuptools_scm`: the version comes from the most
 recent `v*` tag and is written to `kerbside_client/_version.py` at build
-time. There are no tags yet, so a build from this tree produces a
-`0.1.devN` version and `get_user_agent()` reports "unreleased
-development version" when run from a checkout that was never built.
+time. A build with no `v*` tag reachable produces a `0.1.devN`
+version, and `get_user_agent()` reports "unreleased development
+version" when run from a checkout that was never built.
 
 `setuptools_scm` also offers every git-tracked file to the sdist, so
 `MANIFEST.in` prunes `docs/plans/`: the plans are working history,
@@ -187,9 +187,9 @@ succeeded on the tagged commit, a build checked by `twine` and
 `check-dist`, then -- after a reviewer approves the `release`
 environment -- a Sigstore-signed tag, a PyPI upload through a trusted
 publisher, and a GitHub release. `RELEASE-SETUP.md` is the one-time
-GitHub and PyPI configuration this needs. Nothing has been released
-yet, so until the first tag the only way to install the client is from
-a git checkout.
+GitHub and PyPI configuration this needs. A released version installs
+from PyPI as `kerbside-client`; a git checkout is how to install work
+that has not been released.
 
 The gate is why merges go through a merge queue on `develop`: the
 queue's `merge_group` run tests each commit as it will land, and that

@@ -5,7 +5,12 @@ project. Refer to https://github.com/shakenfist/kerbside for further details.
 
 ## Installation
 
-Nothing has been released yet, so install from a git checkout:
+```bash
+pip install kerbside-client
+```
+
+To run work that has not been released yet, install from a checkout
+instead:
 
 ```bash
 pip install git+https://github.com/shakenfist/kerbside-client@develop
