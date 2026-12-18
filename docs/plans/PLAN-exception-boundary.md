@@ -39,7 +39,9 @@ copy lives in shakenfist/development at
 - Either way the master plan tracks every phase, in order, in one
   table under its Execution section. `Merged` is last, and the push
   audit is the last row, for the reasons given in
-  `plan-push-audit-phase`. The `Plan` column names the phase file,
+  `plan-push-audit-phase`
+  (`templates/shared-blocks/plan-push-audit-phase.md` in
+  shakenfist/development). The `Plan` column names the phase file,
   so it is present with phase files and absent with sections --
   there is no file to name:
 
@@ -253,17 +255,71 @@ described in the pull request's comment thread.
 
 | Step | What | Files | Status | Merged |
 | --- | --- | --- | --- | --- |
-| 1 | Transport and non-JSON failures become our exceptions: `APIUnreachableException`, `InvalidException` raised from a shared JSON helper, probe reuses `_actual_request_url`. Tests for each, mocking `requests.request` only. | `apiclient.py`, `tests/unit/test_apiclient.py` | Complete | |
-| 2 | The group catches `UnconfiguredException`, `APIUnreachableException`, `InvalidException` and bare `APIException`. Flip `test_an_unmapped_api_error_is_not_caught` and `test_unconfigured_is_not_caught_either` to assert the message and the exit code, renaming both. Add a test per new handler. | `main.py`, `tests/unit/test_main.py` | Complete | |
-| 3 | Documentation: rewrite `docs/testing.md:118-128` so it no longer claims a known defect, extend the status-to-exception table and step 2 of "How a command reaches the server" in `ARCHITECTURE.md`, and register this plan in `docs/plans/index.md`. | `docs/testing.md`, `ARCHITECTURE.md`, `docs/plans/index.md` | Complete | |
-| 4 | Review round: shape guards on the two callers which index a decoded body, the authentication body kept out of its own failure messages, the forgotten-handler walk extended to every exception class `apiclient` defines plus a handler for `IncapableException`, and the excerpt helpers made private, bounded and safe for a terminal. | `apiclient.py`, `main.py`, both test files, `ARCHITECTURE.md`, `docs/testing.md` | Complete | |
+| 1 | Transport and non-JSON failures become our exceptions: `APIUnreachableException`, `InvalidException` raised from a shared JSON helper, probe reuses `_actual_request_url`. Tests for each, mocking `requests.request` only. | `apiclient.py`, `tests/unit/test_apiclient.py` | Complete | 0b2433b |
+| 2 | The group catches `UnconfiguredException`, `APIUnreachableException`, `InvalidException` and bare `APIException`. Flip `test_an_unmapped_api_error_is_not_caught` and `test_unconfigured_is_not_caught_either` to assert the message and the exit code, renaming both. Add a test per new handler. | `main.py`, `tests/unit/test_main.py` | Complete | 0b2433b |
+| 3 | Documentation: rewrite `docs/testing.md:118-128` so it no longer claims a known defect, extend the status-to-exception table and step 2 of "How a command reaches the server" in `ARCHITECTURE.md`, and register this plan in `docs/plans/index.md`. | `docs/testing.md`, `ARCHITECTURE.md`, `AGENTS.md`, `docs/plans/index.md` | Complete | 0b2433b |
+| 4 | Review round: shape guards on the two callers which index a decoded body, the authentication body kept out of its own failure messages, the forgotten-handler walk extended to every exception class `apiclient` defines plus a handler for `IncapableException`, and the excerpt helpers made private, bounded and safe for a terminal. | `apiclient.py`, `main.py`, both test files, `ARCHITECTURE.md`, `docs/testing.md` | Complete | 0b2433b |
 | 5 | Push audit: `pre-commit run --all-files`, `tox -eflake8`, `tox -epy3`, and the mutation check from step 2's success criteria. | - | Complete | |
 
-Step 3 note: PR #46 is open against `develop` and rewrites the
-`## Documentation` sections of `AGENTS.md` and `ARCHITECTURE.md`. Step
-3 touches neither of those sections -- the status-to-exception table is
-elsewhere in the file -- so the two branches do not conflict. If #46
-has merged by then, rebase first and check anyway.
+Every step landed in pull request
+[#47](https://github.com/shakenfist/kerbside-client/pull/47), merged as
+`0b2433b`. Step 5 records no `Merged` commit of its own: the push audit
+ran before the push rather than as a change of its own, which is the
+form `plan-push-audit-phase` describes.
+
+Step 3 note: PR #46 rewrote the `## Documentation` sections of
+`AGENTS.md` and `ARCHITECTURE.md`, and was open against `develop` when
+this plan was written. It merged as `2bcf25c` first; step 3 touches
+neither of those sections -- the status-to-exception table is elsewhere
+in the file -- and the rebase onto it was clean.
+
+### Push audit (step 5)
+
+This repository has no `PUSH-AUDIT.md`, so step 5 ran the checklist
+`plan-push-audit-phase` sets as the floor, over `0b2433b^1..0b2433b`
+-- the whole of what landed, read against the merge's first parent. It
+found nothing. The verdicts, in the shared block's order:
+
+1. The landing is one merge commit with two parents, `f33b61a` and
+   `ce36bae`, and was diffed against the first of them. The six commits
+   it carries are `bcb8e39`, `074521f`, `ded8f95`, `6413043`, `6de83be`
+   and `ce36bae`.
+2. Nothing the diff added runs unattended. It touches no workflow, no
+   cron, no timer and no self-update path; the nine files it changes
+   are two modules, two test modules and five documents
+   (`AGENTS.md`, `ARCHITECTURE.md`, `docs/testing.md`,
+   `docs/plans/index.md` and this plan).
+3. No secret or token entered the repository. The two credential
+   shaped additions are a test dummy, `'sekrit-refresh'`, and
+   `os.environ.get('OS_PASSWORD')`, which reads a credential rather
+   than recording one. No IP address and no private hostname appears.
+4. Nothing was removed or renamed, so there is no consumer to grep
+   for. Against the first parent the diff adds
+   `APIUnreachableException`, `_body_excerpt`, `_response_json` and
+   `_request_json`, and takes no name away. Step 4's "excerpt helpers
+   made private" is invisible from `develop` for a reason worth
+   recording: `074521f` added them as `body_excerpt` and
+   `response_json` and `6de83be` renamed both, so the public spelling
+   existed only between two commits of the same branch and never
+   reached a released interface.
+5. The repository publishes to PyPI, and a broken change fails closed.
+   `release.yml` has a `ci-gate` job which fails the release unless the
+   named CI workflows succeeded on the tagged commit, and the same push
+   and tag guard means a `workflow_dispatch` dry run publishes nothing.
+   The diff changes no workflow, so that gate is what it already was.
+
+One of step 5's claims is recorded rather than re-verified: the
+mutation check over the new handlers and raise sites. It is in the
+success criteria and the step ran it before the push, but a mutation
+run leaves no artefact in the tree, so this close-out repeats the claim
+without being able to confirm it. What the suite does keep honest is
+the narrower half -- `test_every_exception_class_in_apiclient_is_caught`
+in `test_main.py` walks every exception class the module defines, so
+a handler cannot go missing again unnoticed.
+
+`pre-commit run --all-files` and `tox -epy3` were re-run on `develop`
+at `b9f5f0a` while writing this close-out, and both pass with the tree
+unmodified.
 
 ## Success criteria
 
