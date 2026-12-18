@@ -1,3 +1,5 @@
+<!-- Everything outside the per-repository markers below is shared fleet text; change it in
+shakenfist/development, not here. -->
 # Security policy
 
 ## Reporting a vulnerability
@@ -70,7 +72,9 @@ Published advisories are listed at
 | Older release series | No: please upgrade |
 
 Fixes land on `develop` first, and ship in a release of the latest
-series to PyPI as `kerbside-client`.
+series to PyPI as `kerbside-client`. Nothing has been released yet, so
+in practice the supported version is `develop`: install from a git
+checkout until the first tag.
 
 ## Scope
 
@@ -83,12 +87,14 @@ server's answer do more to the machine running the client than print
 or hand a `.vv` file to the viewer. For example:
 
 * `OS_PASSWORD`, or the bearer token the client is issued for it,
-  reaching somewhere another local user or a log can read it,
-  including the `--verbose` output;
+  reaching somewhere another local user or a shared log can read it.
+  `--verbose` deliberately prints response bodies, including the `.vv`
+  and its console token, to the terminal of the user who asked for it,
+  which is not a leak;
 * a `.vv` file, which carries a single use console token, being
-  readable by another local user. The client writes it `0600` whether
-  or not `--output` names it; see
-  [connecting to a console](ARCHITECTURE.md#connecting-to-a-console);
+  readable by another local user. The client creates a regular file
+  `0600` whether or not `--output` names it; see
+  [connecting to a console](https://github.com/shakenfist/kerbside-client/blob/develop/ARCHITECTURE.md#connecting-to-a-console);
   and
 * server-supplied data reaching the shell, or the viewer's command
   line, rather than only the `.vv` file the viewer reads.
