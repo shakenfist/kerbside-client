@@ -332,14 +332,22 @@ class Client(object):
         return r.text
 
     def console_terminate(self, source, uuid):
-        return self._request_json('GET', '/console/' + source + '/' + uuid +
+        # POST, like session_terminate() below, because that is what
+        # Kerbside accepts: both routes moved off GET so that
+        # flask-jwt-extended's cookie CSRF check would cover them, which
+        # it applies only to the methods in JWT_CSRF_METHODS. A GET is
+        # answered 405, and the server has a test per route asserting
+        # that. No CSRF token is needed here -- this client sends the
+        # JWT in an Authorization header rather than a cookie, and the
+        # double-submit check does not apply to a header.
+        return self._request_json('POST', '/console/' + source + '/' + uuid +
                                   '/terminate')
 
     def get_sessions(self):
         return self._request_json('GET', '/session')
 
     def session_terminate(self, session_id):
-        return self._request_json('GET', '/session/' + session_id + '/terminate')
+        return self._request_json('POST', '/session/' + session_id + '/terminate')
 
 
 VERSION_CACHE = None

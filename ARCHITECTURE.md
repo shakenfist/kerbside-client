@@ -87,6 +87,16 @@ the client in their own program gets it without importing the CLI.
    `Exception`, and two tests in `test_main.py` hold that line -- see
    [docs/testing.md](docs/testing.md).
 
+Every endpoint is a `GET` except three. `/auth` is a `POST` because it
+carries credentials, and the two terminate routes --
+`/console/<source>/<uuid>/terminate` and `/session/<id>/terminate` --
+are `POST` because Kerbside will not accept them any other way: it
+moved both off `GET` so that flask-jwt-extended's cookie CSRF check
+would cover them, and answers a `GET` with `405`. This client
+authenticates with a bearer token rather than a cookie, so the
+double-submit check that change was made for does not apply to it, and
+neither route needs a CSRF token or a body.
+
 Every request carries a `User-Agent` built from the package version, so
 a server's logs identify which client version spoke to it.
 

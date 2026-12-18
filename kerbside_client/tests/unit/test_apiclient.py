@@ -550,10 +550,22 @@ class EndpointTestCase(ClientTestCase):
          '/console/direct/ovirt/uuid1/console.vv', 'text'),
         ('get_console_proxy_vv', ('ovirt', 'uuid1'), 'GET',
          '/console/proxy/ovirt/uuid1/console.vv', 'text'),
-        ('console_terminate', ('ovirt', 'uuid1'), 'GET',
+        ('console_terminate', ('ovirt', 'uuid1'), 'POST',
          '/console/ovirt/uuid1/terminate', 'json'),
         ('get_sessions', (), 'GET', '/session', 'json'),
-        ('session_terminate', ('sess1',), 'GET', '/session/sess1/terminate', 'json'),
+        ('session_terminate', ('sess1',), 'POST', '/session/sess1/terminate', 'json'),
+    ]
+
+    # The two destructive endpoints, and the only rows above which are
+    # not GET. Named here as well as in the table because the table
+    # proves whatever it is set to: it carried 'GET' for both of these
+    # from the day they were written until #56, and passed, while the
+    # commands it was testing had been answered 405 by every Kerbside
+    # since v0.5.0. A row is an expectation, and an expectation copied
+    # from the code it tests asserts nothing.
+    TERMINATE_ENDPOINTS = [
+        ('console_terminate', ('ovirt', 'uuid1')),
+        ('session_terminate', ('sess1',)),
     ]
 
     def test_endpoints(self):
@@ -572,6 +584,31 @@ class EndpointTestCase(ClientTestCase):
             self.assertEqual(
                 (method, BASE_URL + url), r.call_args[0],
                 'wrong request from %s' % name)
+
+    def test_the_terminate_endpoints_post(self):
+        # Kerbside moved both terminate routes off GET so that
+        # flask-jwt-extended's cookie CSRF check would cover them, and
+        # answers a GET with 405 -- it has a test per route asserting
+        # that, and kerbside's docs/development.md states it under
+        # "Destructive actions". A GET here is not a cosmetic
+        # difference: it is a command which cannot work.
+        for name, args in self.TERMINATE_ENDPOINTS:
+            r = self.request(base.FakeResponse(body={'result': 'ok'}))
+            getattr(self.client, name)(*args)
+            self.assertEqual(
+                'POST', r.call_args[0][0],
+                '%s must POST: Kerbside answers a GET with 405' % name)
+
+    def test_the_terminate_endpoints_send_no_body(self):
+        # Both routes take their arguments from the URL, and the server
+        # accepts a bodyless POST from a bearer token client -- which
+        # is what its own test_bearer_post_needs_no_csrf_header sends.
+        # A body would also bring a Content-Type with it, from
+        # _actual_request_url, for the server to make nothing of.
+        for name, args in self.TERMINATE_ENDPOINTS:
+            r = self.request(base.FakeResponse(body={'result': 'ok'}))
+            getattr(self.client, name)(*args)
+            self.assertIsNone(r.call_args[1]['data'], name)
 
     def test_every_public_method_is_covered(self):
         # A new endpoint added to Client without a row above fails here
