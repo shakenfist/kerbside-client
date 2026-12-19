@@ -149,7 +149,7 @@ def _response_json(r, url, quote_body=True):
 
 
 class Client(object):
-    def __init__(self, base_url=None, logger=None, verbose=False):
+    def __init__(self, base_url=None, logger=None, verbose=False, token=None):
         global LOG
         if verbose:
             LOG.setLevel(logging.DEBUG)
@@ -162,6 +162,12 @@ class Client(object):
 
         self.base_url = base_url
         self.cached_auth = None
+
+        # A bearer token the caller already holds, used instead of
+        # logging in with OS_USERNAME and OS_PASSWORD. Not copied into
+        # cached_auth here: the first request's redirect probe is keyed
+        # on cached_auth being empty, and it has to run either way.
+        self.token = token
 
         # Request capabilities information
         self._collect_capabilities()
@@ -250,6 +256,10 @@ class Client(object):
         return r
 
     def _authenticate(self):
+        if self.token:
+            LOG.debug('Using the supplied bearer token, contents not logged')
+            return 'Bearer %s' % self.token
+
         LOG.debug('Authentication request made, contents not logged')
         auth_url = self.base_url + '/auth'
         try:
@@ -302,6 +312,12 @@ class Client(object):
         try:
             return self._actual_request_url(method, url, data=data)
         except UnauthenticatedException:
+            # A supplied token cannot be renewed, and logging in instead
+            # would post whatever OS_USERNAME holds -- usually nothing --
+            # and report /auth's refusal rather than the server's reason
+            # for rejecting the token.
+            if self.token:
+                raise
             self.cached_auth = self._authenticate()
             return self._actual_request_url(method, url, data=data)
 

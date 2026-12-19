@@ -1046,6 +1046,7 @@ class CliGroupTestCase(base.MainStateTestCase):
         """
         env = dict(env or {})
         env.setdefault('KERBSIDE_API_URL', None)
+        env.setdefault('KERBSIDE_TOKEN', None)
 
         with mock.patch.dict(main.cli.commands,
                              {command: self.needs_client}):
@@ -1077,6 +1078,20 @@ class CliGroupTestCase(base.MainStateTestCase):
             env={'KERBSIDE_API_URL': 'http://from-env/api'})
         self.assertEqual(
             'http://from-flag/api', self.client_class.call_args[1]['base_url'])
+
+    def test_token_option(self):
+        self.invoke(['--apiurl', 'http://x/api', '--token', 'from-flag',
+                     'needs-client'])
+        self.assertEqual('from-flag', self.client_class.call_args[1]['token'])
+
+    def test_token_comes_from_the_environment(self):
+        self.invoke(['--apiurl', 'http://x/api', 'needs-client'],
+                    env={'KERBSIDE_TOKEN': 'from-env'})
+        self.assertEqual('from-env', self.client_class.call_args[1]['token'])
+
+    def test_no_token_means_logging_in(self):
+        self.invoke(['--apiurl', 'http://x/api', 'needs-client'])
+        self.assertIsNone(self.client_class.call_args[1]['token'])
 
     def test_the_client_is_given_the_console_logger(self):
         # So that the client's debug logging is formatted like the rest
