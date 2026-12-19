@@ -49,4 +49,7 @@ exclude = [
     # has no extension, so no include pattern above matches it and it
     # would otherwise be reported as an orphan.
     'tools/source-size-baseline',
+    # The same holds for the comment-block baseline, which the tool
+    # also rewrites whole and which has no extension either.
+    'tools/comment-block-baseline',
 ]
