@@ -13,10 +13,6 @@ class UnconfiguredException(Exception):
     pass
 
 
-class IncapableException(Exception):
-    pass
-
-
 class InvalidException(Exception):
     """A response arrived, but it was not one this client can read.
 
