@@ -344,9 +344,9 @@ unmodified.
 
 ## Future work
 
-- `IncapableException` is dead (question 5). It survives this change
-  with a handler, so it is a one-line message rather than a traceback
-  the day something raises it, but nothing raises it. Filed as issue
+- `IncapableException` is dead (question 5). It survived this change
+  with a handler, but nothing raised it, and Kerbside advertises no
+  capabilities for anything to refuse on. Removed under issue
   [#48](https://github.com/shakenfist/kerbside-client/issues/48).
 - The two callers which index a decoded body check its shape; the
   endpoint payloads do not. A Kerbside which answers `/console` with

@@ -254,8 +254,7 @@ class GroupCatchExceptionsTestCase(base.MainStateTestCase):
         # so is whichever one is added next, so a walk over only the
         # APIException subclasses would not have noticed it. A class
         # defined without a handler fails here rather than reaching a
-        # user as a traceback the first time something raises it --
-        # IncapableException was in exactly that state.
+        # user as a traceback the first time something raises it.
         #
         # Filtered on __module__ so that an exception class imported
         # into apiclient one day is not claimed as ours to handle.
@@ -293,12 +292,6 @@ class GroupCatchExceptionsTestCase(base.MainStateTestCase):
                     str(instance), messages[0],
                     '%s printed the exception argument tuple'
                     % cls.__name__)
-
-    def test_incapable(self):
-        code, messages = self._run(
-            apiclient.IncapableException('sessions'))
-        self.assertEqual(1, code)
-        self.assertEqual(['Server is not capable: sessions'], messages)
 
 
 class CommandTestCase(base.MainStateTestCase):
