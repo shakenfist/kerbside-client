@@ -125,8 +125,11 @@ def error_text(json_text):
 @click.option('--json', 'output', flag_value='json')
 @click.option('--verbose/--no-verbose', default=False)
 @click.option('--apiurl', envvar='KERBSIDE_API_URL', default=None)
+@click.option('--token', envvar='KERBSIDE_TOKEN', default=None,
+              help='A bearer token to use instead of logging in with OS_USERNAME and OS_PASSWORD. '
+                   'Prefer KERBSIDE_TOKEN: an option is visible to every user in the process list.')
 @click.pass_context
-def cli(ctx, output, verbose, apiurl):
+def cli(ctx, output, verbose, apiurl, token):
     if not ctx.obj:
         ctx.obj = {}
     ctx.obj['OUTPUT'] = output
@@ -140,6 +143,7 @@ def cli(ctx, output, verbose, apiurl):
 
     # Deliberately not constructed here. See _client().
     ctx.obj['APIURL'] = apiurl
+    ctx.obj['TOKEN'] = token
 
 
 def _client(ctx):
@@ -164,11 +168,12 @@ def _client(ctx):
     # Presence, not truthiness: a client that defined __bool__ or
     # __len__ -- a future wrapper, or a stand-in in a test -- could be
     # falsy while cached, and rebuilding it means a capability probe per
-    # call. APIURL is indexed rather than fetched with .get() because
-    # the group callback always sets it, so a missing key is a
-    # programming error worth raising rather than a silent None.
+    # call. APIURL and TOKEN are indexed rather than fetched with .get()
+    # because the group callback always sets them, so a missing key is
+    # a programming error worth raising rather than a silent None.
     if ctx.obj.get('CLIENT') is None:
-        CLIENT = apiclient.Client(base_url=ctx.obj['APIURL'], logger=LOG)
+        CLIENT = apiclient.Client(
+            base_url=ctx.obj['APIURL'], logger=LOG, token=ctx.obj['TOKEN'])
         ctx.obj['CLIENT'] = CLIENT
         LOG.debug('Client for %s constructed' % ctx.obj['APIURL'])
 

@@ -569,6 +569,106 @@ class RequestUrlTestCase(ClientTestCase):
         self.assertEqual(1, r.call_count)
 
 
+class SuppliedTokenTestCase(base.ApiClientStateTestCase):
+    """A bearer token handed to the client instead of a login."""
+
+    TOKEN = 'pre-minted-token'
+
+    def setUp(self):
+        super().setUp()
+        with mock.patch('kerbside_client.apiclient.requests.request') as r:
+            r.return_value = base.FakeResponse(body={'capabilities': []})
+            self.client = apiclient.Client(base_url=BASE_URL, token=self.TOKEN)
+
+    def request(self, *responses):
+        patcher = mock.patch('kerbside_client.apiclient.requests.request')
+        r = patcher.start()
+        self.addCleanup(patcher.stop)
+        r.side_effect = list(responses)
+        return r
+
+    def test_the_token_is_sent_without_logging_in(self):
+        r = self.request(
+            base.FakeResponse(status_code=200, body={}),      # probe
+            base.FakeResponse(body={'result': 'ok'}))         # request
+
+        self.assertEqual({'result': 'ok'}, self.client._request_url('GET', '/x').json())
+        self.assertEqual(2, r.call_count)
+        self.assertNotIn(BASE_URL + '/auth', [c[0][1] for c in r.call_args_list])
+        self.assertEqual(
+            'Bearer %s' % self.TOKEN,
+            r.call_args_list[1][1]['headers']['Authorization'])
+
+    def test_the_token_wins_over_credentials_in_the_environment(self):
+        r = self.request(
+            base.FakeResponse(status_code=200, body={}),
+            base.FakeResponse(body={}))
+        with mock.patch.dict(os.environ,
+                             {'OS_USERNAME': 'banana', 'OS_PASSWORD': 'sekrit'}):
+            self.client._request_url('GET', '/x')
+
+        self.assertNotIn('POST', [c[0][0] for c in r.call_args_list])
+        self.assertEqual(
+            'Bearer %s' % self.TOKEN,
+            r.call_args_list[1][1]['headers']['Authorization'])
+
+    def test_the_redirect_probe_still_runs(self):
+        # The probe is independent of how the client authenticates, and
+        # the token has to go to the server the redirect names.
+        moved = 'https://kerbside.example.com/api'
+        r = self.request(
+            base.FakeResponse(status_code=301, headers={'Location': moved}),
+            base.FakeResponse(body={}))
+
+        self.client._request_url('GET', '/x')
+        self.assertEqual(moved, self.client.base_url)
+        self.assertEqual(('GET', BASE_URL), r.call_args_list[0][0])
+        self.assertEqual(('GET', moved + '/x'), r.call_args_list[1][0])
+
+    def test_a_rejected_token_is_not_replaced_by_a_login(self):
+        # The server's reason -- here an expiry -- is what reaches the
+        # user, not /auth refusing a null username.
+        self.client.cached_auth = 'Bearer %s' % self.TOKEN
+        r = self.request(
+            base.FakeResponse(status_code=401, text='{"error": "token expired"}'))
+
+        e = self.assertRaises(
+            apiclient.UnauthenticatedException,
+            self.client._request_url, 'GET', '/x')
+        self.assertEqual(1, r.call_count)
+        self.assertEqual(BASE_URL + '/x', e.url)
+        self.assertEqual('{"error": "token expired"}', e.text)
+
+    def test_an_empty_token_logs_in(self):
+        # KERBSIDE_TOKEN='' arrives as the empty string, and means no
+        # token rather than an empty bearer.
+        with mock.patch('kerbside_client.apiclient.requests.request') as r:
+            r.return_value = base.FakeResponse(body={'capabilities': []})
+            client = apiclient.Client(base_url=BASE_URL, token='')
+
+        r = self.request(base.FakeResponse(body={'access_token': 'fresh'}))
+        self.assertEqual('Bearer fresh', client._authenticate())
+        self.assertEqual(('POST', BASE_URL + '/auth'), r.call_args[0])
+
+    def test_the_token_is_not_logged(self):
+        logger = logging.getLogger('test-token-not-logged')
+        logger.propagate = False
+        with mock.patch('kerbside_client.apiclient.requests.request') as r:
+            r.return_value = base.FakeResponse(body={'capabilities': []})
+            client = apiclient.Client(
+                base_url=BASE_URL, token=self.TOKEN, logger=logger, verbose=True)
+
+        self.request(
+            base.FakeResponse(status_code=200, body={}),
+            base.FakeResponse(body={'result': 'ok'}))
+        with self.assertLogs(logger, level='DEBUG') as logs:
+            client._request_url('GET', '/x')
+
+        self.assertTrue(logs.output)
+        for line in logs.output:
+            self.assertNotIn(self.TOKEN, line)
+
+
 class EndpointTestCase(ClientTestCase):
     # Every public method of Client, the request it makes, and whether
     # it hands back decoded JSON or the raw body.

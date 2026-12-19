@@ -46,7 +46,11 @@ the client in their own program gets it without importing the CLI.
    environment, not from any flag or config file -- to `/auth`, and
    caches `Bearer <access_token>` in memory for the life of the
    process. A later `401` re-authenticates once and retries the
-   request; a second failure propagates.
+   request; a second failure propagates. A token supplied with
+   `--token` or `KERBSIDE_TOKEN` replaces the login, but not the probe
+   in step 3: it is cached the same way, and a `401` on it propagates
+   at once, because there is nothing to renew it from. See
+   [docs/authentication.md](docs/authentication.md).
 5. Responses are mapped to exceptions by status code, and the CLI group
    turns each into a one-line message and a non-zero exit:
 
@@ -231,9 +235,13 @@ Renovate instances over one repository race on branch creation.
 ## Documentation
 
 `docs/` holds the deep dives, and this section is the index of them.
-There is one so far: [docs/testing.md](docs/testing.md), on how the
-unit tests are structured, what they mock, and how a known defect is
-marked so that fixing it cannot silently leave the marker behind.
+
+* [docs/authentication.md](docs/authentication.md): the server URL and
+  the two ways to authenticate, a username and password or a bearer
+  token the caller already holds, and when to use which.
+* [docs/testing.md](docs/testing.md): how the unit tests are
+  structured, what they mock, and how a known defect is marked so that
+  fixing it cannot silently leave the marker behind.
 `docs/plans/` also exists, but holds working history rather than deep
 dives, and is pruned from the sdist (see Packaging and distribution).
 `AGENTS.md` carries the convention for where a new page goes.
