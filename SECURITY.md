@@ -1,5 +1,3 @@
-<!-- Everything outside the per-repository markers below is shared fleet text; change it in
-shakenfist/development, not here. -->
 # Security policy
 
 ## Reporting a vulnerability
