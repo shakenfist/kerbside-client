@@ -208,8 +208,9 @@ before approving, including every change under `.github/` and `tools/`.
 reach does with the checkout, and a new one needs an entry there.
 
 Two jobs skip a fork's pull request even after approval: CodeQL's
-`Analyze`, because a fork's token cannot upload the results, and the
-automatic reviewer, whose restriction is in the shared workflow in
+`Analyze`, because autobuild would run a stranger's build on the
+persistent `static` pool and a fork's token cannot upload the results
+either, and the automatic reviewer, whose restriction is in the shared workflow in
 `shakenfist/actions`. Neither is the boundary, and a new job a pull
 request can reach does not need a guard of its own.
 

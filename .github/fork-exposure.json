@@ -7,6 +7,10 @@
     "exposure": "RUNS_PR_CODE",
     "reason": "Checks out the branch, then runs the hooks its .pre-commit-config.yaml names, tools/source-size-ratchet.py and tools/flake8wrap.sh from the checkout, and the branch's tox environments, which build the package, install the dependencies its pyproject.toml chooses and run its tests. All of that is on the persistent static runner. Unguarded; a fork's run waits for approval."
   },
+  "ci.yml:automated_reviewer": {
+    "exposure": "RUNS_PR_CODE",
+    "reason": "The job body is shakenfist/actions pr-auto-review.yml at a moving @main, not in this tree. It checks out the pull request on a self-hosted claude-code runner and gives Claude Code read-only tools over it. This repository does not pass allow_external, so the shared workflow skips a fork's pull request even after approval; that restriction lives there, not here."
+  },
   "ci.yml:can-enqueue": {
     "exposure": "NO_CHECKOUT",
     "reason": "Gate job: a jq expression over toJSON(needs) and a test of its result. No checkout step, so no branch content reaches the runner."
