@@ -204,6 +204,8 @@ this fleet's self-hosted runners. `ci.yml` runs the hooks the branch's
 persistent `static` pool, and `secret-scan.yml` runs the branch's
 `tools/gitleaks-scan.sh` on a throwaway `vm` runner. Read the diff
 before approving, including every change under `.github/` and `tools/`.
+`.github/fork-exposure.json` says what each self-hosted job a fork can
+reach does with the checkout, and a new one needs an entry there.
 
 Two jobs skip a fork's pull request even after approval: CodeQL's
 `Analyze`, because a fork's token cannot upload the results, and the
