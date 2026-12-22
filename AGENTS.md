@@ -132,7 +132,9 @@ tree cannot fix any of them:
   external contributors" in Settings > Actions. `ci.yml` runs
   pull-request-controlled code on the shared, persistent `static`
   runner pool, and that setting is the only thing in front of it. If it
-  is ever relaxed, those jobs move to the throwaway `vm` pool.
+  is ever relaxed, those jobs move to the throwaway `vm` pool, and
+  `.github/fork-posture.json` and
+  [docs/testing.md](docs/testing.md#fork-pull-requests) change too.
 * Private vulnerability reporting must stay enabled in Settings >
   Advanced Security: `SECURITY.md` sends every reporter to the advisory
   form, which does not exist without it. It is not in

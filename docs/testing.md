@@ -186,3 +186,43 @@ three uncovered lines in `main.py` are the bodies of the `source`,
 Coverage is not a target here -- see
 [the fleet's test coverage standard](https://github.com/shakenfist/development/blob/main/docs/audits/test-coverage.md)
 -- but a drop in it is worth explaining.
+
+## Fork pull requests
+
+**Every workflow run a fork's pull request starts waits for a
+maintainer to approve it.** The repository's Actions
+contributor-approval policy is `all_external_contributors`, not the
+default that holds only first-time contributors, so one merged pull
+request does not clear the gate for later ones. The policy applies to
+each run, so approving one push does not approve the next. A held run
+appears on the pull request with the conclusion `action_required`, and
+none of its jobs has started.
+
+Approving a run means choosing to execute the contributor's code on
+this fleet's self-hosted runners. `ci.yml` runs the hooks the branch's
+`.pre-commit-config.yaml` names and whatever its `tox.ini` says, on the
+persistent `static` pool, and `secret-scan.yml` runs the branch's
+`tools/gitleaks-scan.sh` on a throwaway `vm` runner. Read the diff
+before approving, including every change under `.github/` and `tools/`.
+
+Two jobs skip a fork's pull request even after approval: CodeQL's
+`Analyze`, because a fork's token cannot upload the results, and the
+automatic reviewer, whose restriction is in the shared workflow in
+`shakenfist/actions`. Neither is the boundary, and a new job a pull
+request can reach does not need a guard of its own.
+
+The gate holds `pull_request` runs only. `pr-re-review.yml` and
+`pr-retest.yml` start from an issue comment, so they refuse fork pull
+requests themselves, and must go on doing so. A `pull_request_target`
+job would not be held either; there are none.
+
+The policy is a GitHub setting, not a file, so nothing in CI notices if
+it is relaxed. An administrator can read it with:
+
+```bash
+gh api repos/shakenfist/kerbside-client/actions/permissions/fork-pr-contributor-approval
+```
+
+`.github/fork-posture.json` declares this posture for the fleet's
+[fork guards audit](https://github.com/shakenfist/development/blob/main/docs/audits/fork-guards.md).
+If the setting changes, change that file and this section with it.
