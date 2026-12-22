@@ -1,0 +1,30 @@
+{
+  "ci.yml:check_paths": {
+    "exposure": "NO_CHECKOUT",
+    "reason": "Its only step is a pinned dorny/paths-filter reading the pull request's changed-file list from the API. There is no checkout step, so no branch content reaches the persistent static runner."
+  },
+  "ci.yml:check": {
+    "exposure": "RUNS_PR_CODE",
+    "reason": "Checks out the branch, then runs the hooks its .pre-commit-config.yaml names, tools/source-size-ratchet.py and tools/flake8wrap.sh from the checkout, and the branch's tox environments, which build the package, install the dependencies its pyproject.toml chooses and run its tests. All of that is on the persistent static runner. Unguarded; a fork's run waits for approval."
+  },
+  "ci.yml:automated_reviewer": {
+    "exposure": "RUNS_PR_CODE",
+    "reason": "The job body is shakenfist/actions pr-auto-review.yml at a moving @main, not in this tree. It checks out the pull request on a self-hosted claude-code runner and gives Claude Code read-only tools over it. This repository does not pass allow_external, so the shared workflow skips a fork's pull request even after approval; that restriction lives there, not here."
+  },
+  "ci.yml:can-enqueue": {
+    "exposure": "NO_CHECKOUT",
+    "reason": "Gate job: a jq expression over toJSON(needs) and a test of its result. No checkout step, so no branch content reaches the runner."
+  },
+  "codeql-analysis.yml:check_paths": {
+    "exposure": "NO_CHECKOUT",
+    "reason": "Its only step is a pinned dorny/paths-filter reading the pull request's changed-file list from the API. There is no checkout step, so no branch content reaches the persistent static runner."
+  },
+  "codeql-analysis.yml:analyze": {
+    "exposure": "RUNS_PR_CODE",
+    "reason": "Checks out the branch and runs CodeQL's init, autobuild and analyze actions over it on the persistent static runner. The actions are pinned, but the workflow names no languages, so the branch's content decides what autobuild attempts to build. Fork-guarded, so it skips on a fork's pull request even after approval; the guard is in a file the pull request can edit, so the approval gate is still the boundary."
+  },
+  "secret-scan.yml:gitleaks": {
+    "exposure": "RUNS_PR_CODE",
+    "reason": "Checks out the branch with its history and runs tools/gitleaks-scan.sh from the checkout on a throwaway vm runner with sudo. The gitleaks binary comes from Debian, but the driver script, and any gitleaks configuration or ignore file, are the branch's. Unguarded; a fork's run waits for approval."
+  }
+}

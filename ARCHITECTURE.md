@@ -240,8 +240,9 @@ Renovate instances over one repository race on branch creation.
   the two ways to authenticate, a username and password or a bearer
   token the caller already holds, and when to use which.
 * [docs/testing.md](docs/testing.md): how the unit tests are
-  structured, what they mock, and how a known defect is marked so that
-  fixing it cannot silently leave the marker behind.
+  structured, what they mock, how a known defect is marked so that
+  fixing it cannot silently leave the marker behind, and how CI treats
+  a pull request from a fork.
 `docs/plans/` also exists, but holds working history rather than deep
 dives, and is pruned from the sdist (see Packaging and distribution).
 `AGENTS.md` carries the convention for where a new page goes.
