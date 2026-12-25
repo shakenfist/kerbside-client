@@ -65,8 +65,24 @@
       "sha": "ec6d75f204b1e32149d524265eab8ebf6a3cbc91",
       "date": "2026-12-26"
     },
+    "AGENTS.md": {
+      "sha": "3a3259d1d6b354d5625b9e7a7997791f8bd06e13",
+      "date": "2026-12-26"
+    },
+    "ARCHITECTURE.md": {
+      "sha": "b56dc440f80a50cb9614086246a6eb07112a0cb0",
+      "date": "2026-12-26"
+    },
     "MANIFEST.in": {
       "sha": "a44c04da3bb3b2b9170847e197f4157f72d0f761",
+      "date": "2026-12-26"
+    },
+    "README.md": {
+      "sha": "c9a769a73819ba59e5072bf87ac96374fd3a4b25",
+      "date": "2026-12-26"
+    },
+    "RELEASE-SETUP.md": {
+      "sha": "6c51eadc4a747b1d80f8c4d7b59cdc5a6b290043",
       "date": "2026-12-26"
     },
     "SECURITY.md": {
@@ -75,6 +91,10 @@
     },
     "docs/authentication.md": {
       "sha": "e956d39dcbca762fcfc7e79048529e86f6a0fd57",
+      "date": "2026-12-26"
+    },
+    "docs/releasing.md": {
+      "sha": "0cea4135cef7d96de1af00180ad80c5cbc70303e",
       "date": "2026-12-26"
     },
     "docs/testing.md": {
