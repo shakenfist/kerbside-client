@@ -139,6 +139,50 @@
     {
       "path": "kerbside_client",
       "author": "mikal"
+    },
+    {
+      "path": "MANIFEST.in",
+      "author": "mikal"
+    },
+    {
+      "path": "AGENTS.md",
+      "author": "mikal"
+    },
+    {
+      "path": "RELEASE-SETUP.md",
+      "author": "mikal"
+    },
+    {
+      "path": "tox.ini",
+      "author": "mikal"
+    },
+    {
+      "path": ".stestr.conf",
+      "author": "mikal"
+    },
+    {
+      "path": "pyproject.toml",
+      "author": "mikal"
+    },
+    {
+      "path": "SECURITY.md",
+      "author": "mikal"
+    },
+    {
+      "path": "README.md",
+      "author": "mikal"
+    },
+    {
+      "path": ".pre-commit-config.yaml",
+      "author": "mikal"
+    },
+    {
+      "path": "renovate.json",
+      "author": "mikal"
+    },
+    {
+      "path": "ARCHITECTURE.md",
+      "author": "mikal"
     }
   ],
   "partiallyAuditedFiles": [],
