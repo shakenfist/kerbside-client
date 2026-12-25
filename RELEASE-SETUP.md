@@ -167,9 +167,10 @@ branch, or the queue waits for checks that never report.
 5. Enable **Require status checks to pass**, and add the checks your
    CI workflow reports for the queue (across the fleet, "Can enqueue"
    and "Can merge"), with **GitHub Actions** as the source
-6. Keep the bypass list short. A merge that bypasses the queue gets
-   no CI run, so it cannot be released until a later commit has gone
-   through the queue
+6. Keep the bypass list short. A merge that bypasses the queue is
+   tested only afterwards, by the push run on the default branch, so
+   nothing re-tests it as it lands and a conflicting base is not
+   caught. It can still be released once that run passes
 7. Bring every open pull request up to date with the default branch
    (`gh pr list --state open`). A pull request run uses the workflows
    of the merge ref it started on, so a pull request whose CI ran

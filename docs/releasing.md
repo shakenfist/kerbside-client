@@ -17,9 +17,11 @@ the commit it is about to merge, and merges only if "Can merge" passes.
 with two runs on the same commit, and a merge that bypassed the queue
 still has one. The release gate judges all of them.
 
-A new job in `ci.yml` goes in the `needs:` of both "Can enqueue" and
-"Can merge", or the queue will not wait for it. The queue must also stay
-serial (`max_entries_to_build: 1`), because the concurrency group in
+A new gating job in `ci.yml` goes in the `needs:` of both "Can enqueue"
+and "Can merge", or the queue will not wait for it. An advisory job, as
+`automated_reviewer` is, goes in neither, so that it cannot block a
+merge. A skipped need satisfies "Can enqueue" but not "Can merge". The
+queue must also stay serial (`max_entries_to_build: 1`), because the concurrency group in
 `ci.yml` depends on it.
 
 ## Before tagging
@@ -50,6 +52,10 @@ there is no version number to edit in the tree.
 git tag v1.2.3 origin/develop
 git push origin v1.2.3
 ```
+
+Pushing and deleting a `v*` tag both need you on the `Release tags`
+ruleset's bypass list; `RELEASE-SETUP.md` has the
+`current_user_can_bypass` check.
 
 `release.yml` then runs these jobs in order:
 
@@ -91,7 +97,10 @@ re-push it.
 | `ci-gate`, because a CI run on the commit failed for an unrelated reason | Re-run every failed run until it succeeds, then re-run the `ci-gate` job |
 | `ci-gate`, because the commit is not one `develop` itself pointed at, such as a commit from inside a feature branch | Delete the tag, and tag the merge commit or a later one |
 | `build` | Delete the tag, fix the problem through a pull request, and tag the commit that merges |
-| `publish-pypi` | Fix the cause, then release the next version |
+| `sign-tag`, before its final push, such as a denied or expired approval or a failed gitsign download | Nothing was signed, so use "Re-run failed jobs" |
+| `sign-tag`, at the final push | Check what the remote holds with `git fetch --tags --force && git tag -v v1.2.3`. If the tag is signed, treat it as after `sign-tag`; if not, use "Re-run failed jobs" |
+| `publish-pypi`, because PyPI rejected the trusted publisher | Fix the cause, then release the next version |
+| `publish-pypi`, with nothing published or after a successful upload | Use "Re-run failed jobs"; `skip-existing` makes a repeated upload safe |
 | `github-release` | Use "Re-run failed jobs". The packages are already on PyPI |
 
 Re-run jobs from the original run rather than dispatching the workflow:
