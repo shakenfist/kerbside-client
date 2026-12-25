@@ -57,6 +57,14 @@
       "sha": "e82978a9124cbaf60f4a317b9d58ad0bf94deb6f",
       "date": "2026-12-26"
     },
+    "docs/authentication.md": {
+      "sha": "e956d39dcbca762fcfc7e79048529e86f6a0fd57",
+      "date": "2026-12-26"
+    },
+    "docs/testing.md": {
+      "sha": "e3c16f7eeff5e464f4ce64271ba14a2bf6cf0302",
+      "date": "2026-12-26"
+    },
     "kerbside_client/__init__.py": {
       "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
       "date": "2026-11-17"

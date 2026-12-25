@@ -99,6 +99,14 @@
     {
       "path": ".github",
       "author": "mikal"
+    },
+    {
+      "path": "docs/testing.md",
+      "author": "mikal"
+    },
+    {
+      "path": "docs/authentication.md",
+      "author": "mikal"
     }
   ],
   "partiallyAuditedFiles": [],
