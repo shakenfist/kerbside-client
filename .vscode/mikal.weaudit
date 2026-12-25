@@ -1,0 +1,106 @@
+{
+  "clientRemote": "",
+  "gitRemote": "",
+  "gitSha": "",
+  "treeEntries": [],
+  "auditedFiles": [
+    {
+      "path": ".github/workflows/export-repo-config.yml",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/workflows/pr-retest.yml",
+      "author": "mikal"
+    },
+    {
+      "path": "kerbside_client/__init__.py",
+      "author": "mikal"
+    },
+    {
+      "path": "kerbside_client/tests/unit/__init__.py",
+      "author": "mikal"
+    },
+    {
+      "path": "kerbside_client/tests/__init__.py",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/ci-prune-reviews.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/flake8wrap.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/gitleaks-scan.sh",
+      "author": "mikal"
+    },
+    {
+      "path": "tools/review-tracking.sh",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/workflows/codeql-analysis.yml",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/workflows/pr-re-review.yml",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/workflows/prune-reviews.yml",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/workflows/release.yml",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/workflows/secret-scan.yml",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/workflows",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/actionlint.yaml",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/fork-exposure.json",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/exported-config/ruleset-protect-default-branch-history.json",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/fork-posture.json",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/exported-config/repository-settings.json",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/exported-config/rulesets-summary.json",
+      "author": "mikal"
+    },
+    {
+      "path": ".github/exported-config",
+      "author": "mikal"
+    },
+    {
+      "path": ".github",
+      "author": "mikal"
+    }
+  ],
+  "partiallyAuditedFiles": [],
+  "resolvedEntries": []
+}
