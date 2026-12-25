@@ -115,8 +115,9 @@ The version is derived from git tags by `setuptools_scm` and written to
   publishes it to PyPI once a reviewer approves the `release`
   environment. Do not push one until every step of
   `RELEASE-SETUP.md` is done -- a release that fails at
-  `publish-pypi` has already force-pushed a signed tag, and the only
-  recovery is to burn that version.
+  `publish-pypi` because the trusted publisher was never configured has
+  already force-pushed a signed tag, and the only recovery is to burn
+  that version. `docs/releasing.md` covers every other failure.
 
 ## Repository settings that the files depend on
 

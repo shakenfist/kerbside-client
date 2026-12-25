@@ -199,7 +199,8 @@ everything.
 
 The gate is why merges go through a merge queue on `develop`: the
 queue's `merge_group` run tests each commit as it will land, and that
-run is the one the gate counts.
+run is the one the gate counts. `docs/releasing.md` has the procedure
+and the recovery for each failed job.
 
 ## Continuous integration
 
