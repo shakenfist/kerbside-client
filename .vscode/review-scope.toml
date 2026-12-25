@@ -42,6 +42,8 @@ exclude = [
     'LICENSE',              # verbatim licence text
     # Plan files are point-in-time records of intended work, not living
     # documentation, and are reviewed in the pull request that adds them.
+    # index.md is out too: it only lists those plan files, gains a row in
+    # the same pull request as each one, and is reviewed there with it.
     'docs/plans/*',
     # tools/source-size-ratchet.py rewrites the whole baseline on
     # every --update, so no review mark on it would survive, and the
