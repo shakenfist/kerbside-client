@@ -69,6 +69,14 @@
       "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
       "date": "2026-11-17"
     },
+    "kerbside_client/apiclient.py": {
+      "sha": "f1a4c58e4f31ef18df77d95286ed3bac61598bae",
+      "date": "2026-12-26"
+    },
+    "kerbside_client/main.py": {
+      "sha": "1e792fe42eb734965be8d7910d6c22645b6860e2",
+      "date": "2026-12-26"
+    },
     "kerbside_client/tests/__init__.py": {
       "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
       "date": "2026-11-17"
@@ -76,6 +84,18 @@
     "kerbside_client/tests/unit/__init__.py": {
       "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
       "date": "2026-11-17"
+    },
+    "kerbside_client/tests/unit/base.py": {
+      "sha": "77f29760b6b2765db0de78417dce1ea76bca5dcc",
+      "date": "2026-12-26"
+    },
+    "kerbside_client/tests/unit/test_apiclient.py": {
+      "sha": "87e3bb9813d7dc38f9c349ef352cf1e242217316",
+      "date": "2026-12-26"
+    },
+    "kerbside_client/tests/unit/test_main.py": {
+      "sha": "fef9ae674001ecc5f51cab1cfcc446672c842d9a",
+      "date": "2026-12-26"
     },
     "tools/ci-prune-reviews.sh": {
       "sha": "3c00a9489c0b571bfdd0d1f1170344cfc33b44ff",

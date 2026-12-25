@@ -107,6 +107,38 @@
     {
       "path": "docs/authentication.md",
       "author": "mikal"
+    },
+    {
+      "path": "kerbside_client/tests/unit/test_main.py",
+      "author": "mikal"
+    },
+    {
+      "path": "kerbside_client/tests/unit/base.py",
+      "author": "mikal"
+    },
+    {
+      "path": "kerbside_client/tests/unit/test_apiclient.py",
+      "author": "mikal"
+    },
+    {
+      "path": "kerbside_client/tests/unit",
+      "author": "mikal"
+    },
+    {
+      "path": "kerbside_client/tests",
+      "author": "mikal"
+    },
+    {
+      "path": "kerbside_client/apiclient.py",
+      "author": "mikal"
+    },
+    {
+      "path": "kerbside_client/main.py",
+      "author": "mikal"
+    },
+    {
+      "path": "kerbside_client",
+      "author": "mikal"
     }
   ],
   "partiallyAuditedFiles": [],
