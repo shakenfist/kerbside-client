@@ -1,0 +1,161 @@
+{
+  "version": 1,
+  "files": {
+    ".github/actionlint.yaml": {
+      "sha": "694e8dce05eeb9dce337ac35f1c43f8ae5303554",
+      "date": "2026-12-26"
+    },
+    ".github/exported-config/repository-settings.json": {
+      "sha": "63afa89f46b20cdd3b7a87c2e5ba9c07545dfb23",
+      "date": "2026-12-26"
+    },
+    ".github/exported-config/ruleset-protect-default-branch-history.json": {
+      "sha": "3a398ff79a7638254e93ace518755aa9cf0e1a46",
+      "date": "2026-12-26"
+    },
+    ".github/exported-config/rulesets-summary.json": {
+      "sha": "9690cdad644e35c4b8d729cd9a5f5ee0e3aa378d",
+      "date": "2026-12-26"
+    },
+    ".github/fork-exposure.json": {
+      "sha": "258dc145e3791b06d3ed10615906eca697b6ad55",
+      "date": "2026-12-26"
+    },
+    ".github/fork-posture.json": {
+      "sha": "8eb6ce35adc025a06a3d1ee940b8e28300134f16",
+      "date": "2026-12-26"
+    },
+    ".github/workflows/ci.yml": {
+      "sha": "892706f225fb5097a72f8548a746d784f704fe9f",
+      "date": "2026-12-26"
+    },
+    ".github/workflows/codeql-analysis.yml": {
+      "sha": "d47d989db0b635f5c811da4f06f0607bcfdaf526",
+      "date": "2026-12-26"
+    },
+    ".github/workflows/export-repo-config.yml": {
+      "sha": "b9b3936053b8685ef0ae47f656b2f35aa62ba637",
+      "date": "2026-11-17"
+    },
+    ".github/workflows/pr-re-review.yml": {
+      "sha": "0f38d90143c93506f8c823ca6baf6ed2c7eef132",
+      "date": "2026-12-26"
+    },
+    ".github/workflows/pr-retest.yml": {
+      "sha": "189610eb241bbecbf11c6459f874c97ff80c0359",
+      "date": "2026-11-17"
+    },
+    ".github/workflows/prune-reviews.yml": {
+      "sha": "e26503ce741b47a1e1fa6edceae8ab710619ac54",
+      "date": "2026-12-26"
+    },
+    ".github/workflows/release.yml": {
+      "sha": "f2a3b268f16bc78c508f023a7187cc4358ac1f8a",
+      "date": "2026-12-26"
+    },
+    ".github/workflows/secret-scan.yml": {
+      "sha": "e82978a9124cbaf60f4a317b9d58ad0bf94deb6f",
+      "date": "2026-12-26"
+    },
+    ".pre-commit-config.yaml": {
+      "sha": "3088773bfd2810caf6e60ef09a1e56d249a54507",
+      "date": "2026-12-26"
+    },
+    ".stestr.conf": {
+      "sha": "ec6d75f204b1e32149d524265eab8ebf6a3cbc91",
+      "date": "2026-12-26"
+    },
+    "AGENTS.md": {
+      "sha": "e7252a045f2980674eabff2c80e2f7a1120747fc",
+      "date": "2026-12-26"
+    },
+    "ARCHITECTURE.md": {
+      "sha": "b17eeb97e6acd276ebe2a8daed0d2c41a69110b8",
+      "date": "2026-12-26"
+    },
+    "MANIFEST.in": {
+      "sha": "a44c04da3bb3b2b9170847e197f4157f72d0f761",
+      "date": "2026-12-26"
+    },
+    "README.md": {
+      "sha": "850c68d8883f2c6dd69a5290fe556d43ef80b861",
+      "date": "2026-12-26"
+    },
+    "RELEASE-SETUP.md": {
+      "sha": "691612cd5e7bd8351f435f3c3d08c2ce39a2bcf4",
+      "date": "2026-12-26"
+    },
+    "SECURITY.md": {
+      "sha": "2b9fde53ea47c65dd36982e4526c55a92bf4f97b",
+      "date": "2026-12-26"
+    },
+    "docs/authentication.md": {
+      "sha": "e956d39dcbca762fcfc7e79048529e86f6a0fd57",
+      "date": "2026-12-26"
+    },
+    "docs/testing.md": {
+      "sha": "e3c16f7eeff5e464f4ce64271ba14a2bf6cf0302",
+      "date": "2026-12-26"
+    },
+    "kerbside_client/__init__.py": {
+      "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "date": "2026-11-17"
+    },
+    "kerbside_client/apiclient.py": {
+      "sha": "f1a4c58e4f31ef18df77d95286ed3bac61598bae",
+      "date": "2026-12-26"
+    },
+    "kerbside_client/main.py": {
+      "sha": "1e792fe42eb734965be8d7910d6c22645b6860e2",
+      "date": "2026-12-26"
+    },
+    "kerbside_client/tests/__init__.py": {
+      "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "date": "2026-11-17"
+    },
+    "kerbside_client/tests/unit/__init__.py": {
+      "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "date": "2026-11-17"
+    },
+    "kerbside_client/tests/unit/base.py": {
+      "sha": "77f29760b6b2765db0de78417dce1ea76bca5dcc",
+      "date": "2026-12-26"
+    },
+    "kerbside_client/tests/unit/test_apiclient.py": {
+      "sha": "87e3bb9813d7dc38f9c349ef352cf1e242217316",
+      "date": "2026-12-26"
+    },
+    "kerbside_client/tests/unit/test_main.py": {
+      "sha": "fef9ae674001ecc5f51cab1cfcc446672c842d9a",
+      "date": "2026-12-26"
+    },
+    "pyproject.toml": {
+      "sha": "2655b10b523b509f848cf6844baaa4a7692e63a6",
+      "date": "2026-12-26"
+    },
+    "renovate.json": {
+      "sha": "6a30a59d7240ecde1ff7f5f0663704bf819a3218",
+      "date": "2026-12-26"
+    },
+    "tools/ci-prune-reviews.sh": {
+      "sha": "3c00a9489c0b571bfdd0d1f1170344cfc33b44ff",
+      "date": "2026-11-17"
+    },
+    "tools/flake8wrap.sh": {
+      "sha": "ac9f2e7e6634f03098134ed8f675af1abaa0c7e0",
+      "date": "2026-11-17"
+    },
+    "tools/gitleaks-scan.sh": {
+      "sha": "2bd7552483d529beb1936685322caa20e4e36fb6",
+      "date": "2026-11-17"
+    },
+    "tools/review-tracking.sh": {
+      "sha": "fcadd30b9cea7aec8c747c7f43ef1864bc01bbef",
+      "date": "2026-11-17"
+    },
+    "tox.ini": {
+      "sha": "fc7a8ebe4a8705c4630fb722b4052a3ba210f978",
+      "date": "2026-12-26"
+    }
+  }
+}
