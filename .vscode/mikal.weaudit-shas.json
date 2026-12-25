@@ -65,24 +65,8 @@
       "sha": "ec6d75f204b1e32149d524265eab8ebf6a3cbc91",
       "date": "2026-12-26"
     },
-    "AGENTS.md": {
-      "sha": "e7252a045f2980674eabff2c80e2f7a1120747fc",
-      "date": "2026-12-26"
-    },
-    "ARCHITECTURE.md": {
-      "sha": "b17eeb97e6acd276ebe2a8daed0d2c41a69110b8",
-      "date": "2026-12-26"
-    },
     "MANIFEST.in": {
       "sha": "a44c04da3bb3b2b9170847e197f4157f72d0f761",
-      "date": "2026-12-26"
-    },
-    "README.md": {
-      "sha": "850c68d8883f2c6dd69a5290fe556d43ef80b861",
-      "date": "2026-12-26"
-    },
-    "RELEASE-SETUP.md": {
-      "sha": "691612cd5e7bd8351f435f3c3d08c2ce39a2bcf4",
       "date": "2026-12-26"
     },
     "SECURITY.md": {
