@@ -199,7 +199,8 @@ everything.
 
 The gate is why merges go through a merge queue on `develop`: the
 queue's `merge_group` run tests each commit as it will land, and that
-run is the one the gate counts.
+run is the one the gate counts. `docs/releasing.md` has the procedure
+and the recovery for each failed job.
 
 ## Continuous integration
 
@@ -243,6 +244,9 @@ Renovate instances over one repository race on branch creation.
   structured, what they mock, how a known defect is marked so that
   fixing it cannot silently leave the marker behind, and how CI treats
   a pull request from a fork.
+* [docs/releasing.md](docs/releasing.md): how a change merges, how to
+  cut a release, and how to recover from one that fails.
+
 `docs/plans/` also exists, but holds working history rather than deep
 dives, and is pruned from the sdist (see Packaging and distribution).
 `AGENTS.md` carries the convention for where a new page goes.

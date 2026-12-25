@@ -32,3 +32,5 @@ server's own documentation.
 * [Testing](https://github.com/shakenfist/kerbside-client/blob/develop/docs/testing.md)
   -- how the unit tests are structured, what they mock, and how a known
   defect is marked.
+* [Merging and releasing](https://github.com/shakenfist/kerbside-client/blob/develop/docs/releasing.md)
+  -- the merge queue, cutting a release, and recovering from a failed one.
