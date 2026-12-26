@@ -13,10 +13,6 @@
       "sha": "3a398ff79a7638254e93ace518755aa9cf0e1a46",
       "date": "2026-12-26"
     },
-    ".github/exported-config/rulesets-summary.json": {
-      "sha": "9690cdad644e35c4b8d729cd9a5f5ee0e3aa378d",
-      "date": "2026-12-26"
-    },
     ".github/fork-exposure.json": {
       "sha": "258dc145e3791b06d3ed10615906eca697b6ad55",
       "date": "2026-12-26"
