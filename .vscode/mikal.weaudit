@@ -153,10 +153,6 @@
       "author": "mikal"
     },
     {
-      "path": "pyproject.toml",
-      "author": "mikal"
-    },
-    {
       "path": "SECURITY.md",
       "author": "mikal"
     },
