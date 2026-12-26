@@ -133,6 +133,10 @@
       "sha": "fef9ae674001ecc5f51cab1cfcc446672c842d9a",
       "date": "2026-12-26"
     },
+    "pyproject.toml": {
+      "sha": "3aa79d3304e9bde399696f3c42a243c1b8d53c0f",
+      "date": "2026-12-26"
+    },
     "renovate.json": {
       "sha": "6a30a59d7240ecde1ff7f5f0663704bf819a3218",
       "date": "2026-12-26"

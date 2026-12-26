@@ -183,6 +183,10 @@
     {
       "path": "AGENTS.md",
       "author": "mikal"
+    },
+    {
+      "path": "pyproject.toml",
+      "author": "mikal"
     }
   ],
   "partiallyAuditedFiles": [],
