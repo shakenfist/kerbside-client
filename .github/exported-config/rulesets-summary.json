@@ -4,5 +4,11 @@
         "id": 24071373,
         "name": "Protect default branch history",
         "target": "branch"
+    },
+    {
+        "enforcement": "active",
+        "id": 30521105,
+        "name": "Release tags",
+        "target": "tag"
     }
 ]
