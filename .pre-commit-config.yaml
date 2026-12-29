@@ -37,12 +37,12 @@ repos:
   # rarely got there in one pull request, and a review scoped to a diff
   # cannot see growth that only shows up across fifty diffs. Every
   # source file over 1,500 lines is listed in
-  # tools/source-size-baseline with its current length: it may stay
-  # that long for ever, but it may not grow, and no new file may cross
-  # the line, unless the pull request that does it also edits the
-  # baseline -- a one-line diff a reviewer cannot scroll past. Nothing
-  # here is over the threshold yet, so the baseline holds only its
-  # header.
+  # tools/source-size-baseline as a floor with 5% of headroom above it:
+  # it may stay that long for ever, but taking it past that ceiling, or
+  # a new file over the line, needs the pull request that does it to
+  # edit the baseline -- a one-line diff a reviewer cannot scroll past.
+  # Oversize comment blocks are ratcheted the same way in
+  # tools/comment-block-baseline, which takes no headroom.
   #
   # No CI job of its own, unlike ryll's copy: ci.yml runs
   # `pre-commit run --all-files`, so this hook already gates merges
@@ -64,12 +64,17 @@ repos:
         entry: python3 -I tools/source-size-ratchet.py
         # The script is stdlib only, so it needs no managed environment.
         language: system
-        # It measures the whole tree against the baseline, not the
+        # It measures the whole tree against the baselines, not the
         # files in the commit: a file's verdict depends on its entry in
-        # tools/source-size-baseline, and that file is not source.
+        # tools/source-size-baseline or tools/comment-block-baseline,
+        # and neither is source.
         pass_filenames: false
-        # Any source file, the baseline or the exclude file can change
-        # the verdict, including on a commit that touches only one of
-        # the latter two, so there is no `files:` pattern that is not
-        # narrower than what the check reads.
+        # Any tracked file the tool measures, either baseline or either
+        # exclude file can change the verdict, including on a commit
+        # that touches only one of the latter, so there is no `files:`
+        # pattern that is not narrower than what the check reads.
         always_run: true
+        # The notes are the point of the headroom: pre-commit prints a
+        # passing hook's output only with this, and without it growth
+        # inside the band is invisible.
+        verbose: true
