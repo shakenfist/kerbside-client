@@ -4,7 +4,7 @@ A release is a `v*` tag pushed to a commit on `develop` that CI has
 passed. `release.yml` does the rest, stopping for a reviewer before it
 signs or publishes anything. The one-time PyPI and GitHub configuration
 is in
-[`RELEASE-SETUP.md`](../RELEASE-SETUP.md),
+[`RELEASE-SETUP.md`](https://github.com/shakenfist/kerbside-client/blob/develop/RELEASE-SETUP.md),
 and every step of it must be done before the first tag is pushed.
 
 ## Merging
@@ -99,7 +99,7 @@ re-push it.
 | `build` | Delete the tag, fix the problem through a pull request, and tag the commit that merges |
 | `sign-tag`, before its final push, such as a denied or expired approval or a failed gitsign download | Nothing was signed, so use "Re-run failed jobs" |
 | `sign-tag`, at the final push | Run `git fetch --tags --force && git cat-file -t v1.2.3`. If it prints `tag`, the signed tag landed: treat it as after `sign-tag`. If it prints `commit`, it did not: use "Re-run failed jobs". `git tag -v` is the separate signature check |
-| `publish-pypi`, because PyPI rejected the trusted publisher | Fix the publisher configuration, then release the next version. A re-run could now succeed, but the signed tag already exists and the fleet burns the version rather than re-attempt it; see [`RELEASE-SETUP.md`](../RELEASE-SETUP.md) |
+| `publish-pypi`, because PyPI rejected the trusted publisher | Fix the publisher configuration, then release the next version. A re-run could now succeed, but the signed tag already exists and the fleet burns the version rather than re-attempt it; see [`RELEASE-SETUP.md`](https://github.com/shakenfist/kerbside-client/blob/develop/RELEASE-SETUP.md) |
 | `publish-pypi`, for any other reason, whether nothing was published or the upload succeeded and a later step failed | Use "Re-run failed jobs"; `skip-existing` makes a repeated upload safe |
 | `github-release` | Use "Re-run failed jobs". The packages are already on PyPI |
 
