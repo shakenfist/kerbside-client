@@ -36,13 +36,12 @@ committing, and amend if it complains.
 
 The source size ratchet fails when a source file crosses 1,500 lines,
 or grows more than 5% past the length recorded for it in
-`tools/source-size-baseline`. An entry there is a floor with that much
-headroom above it rather than a measurement, so two pull requests that
-both grow one file do not conflict over its line; the comment ratchet
-below takes no headroom. Nothing here is over the threshold yet, so
-that file holds only its header. Taking a file over the line means
-adding its entry by hand and saying in the pull request why it should
-grow rather than split -- that one-line diff is the whole mechanism.
+`tools/source-size-baseline`. That 5% is headroom, so two pull requests
+that both grow one file do not conflict over its line. Nothing here is
+over the threshold yet, so the file holds only its header. Taking a file
+over the line means adding its entry by hand and saying in the pull
+request why it should grow rather than split -- that one-line diff is
+the whole mechanism.
 Shrinking needs nothing; `tools/source-size-ratchet.py --update`
 tightens the baseline when you want it tightened. The same tool has a
 second, comment-block ratchet: `tools/comment-block-baseline` lists every
