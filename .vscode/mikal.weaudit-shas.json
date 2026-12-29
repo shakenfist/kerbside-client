@@ -53,16 +53,8 @@
       "sha": "e82978a9124cbaf60f4a317b9d58ad0bf94deb6f",
       "date": "2026-12-26"
     },
-    ".pre-commit-config.yaml": {
-      "sha": "3088773bfd2810caf6e60ef09a1e56d249a54507",
-      "date": "2026-12-26"
-    },
     ".stestr.conf": {
       "sha": "ec6d75f204b1e32149d524265eab8ebf6a3cbc91",
-      "date": "2026-12-26"
-    },
-    "AGENTS.md": {
-      "sha": "3a3259d1d6b354d5625b9e7a7997791f8bd06e13",
       "date": "2026-12-26"
     },
     "ARCHITECTURE.md": {
@@ -87,10 +79,6 @@
     },
     "docs/authentication.md": {
       "sha": "e956d39dcbca762fcfc7e79048529e86f6a0fd57",
-      "date": "2026-12-26"
-    },
-    "docs/releasing.md": {
-      "sha": "0cea4135cef7d96de1af00180ad80c5cbc70303e",
       "date": "2026-12-26"
     },
     "docs/testing.md": {
