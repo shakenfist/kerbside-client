@@ -14,7 +14,7 @@ repos:
 
   # Shell script linter for the helper scripts in tools/
   - repo: https://github.com/shellcheck-py/shellcheck-py
-    rev: v0.11.0.1
+    rev: v0.12.0.1
     hooks:
       - id: shellcheck
         files: ^tools/
@@ -28,7 +28,7 @@ repos:
   # commit that introduces it rather than by the daily audit a day
   # later.
   - repo: https://github.com/stbenjam/skillsaw
-    rev: v0.23.0
+    rev: v0.25.0
     hooks:
       - id: skillsaw
 
